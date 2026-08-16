@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>Présence QR — Gestion de présences</title>
+<meta name="description" content="Gestion avancée de présences par scan de QR Code">
+<meta name="theme-color" content="#0B0C10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link id="manifest-link" rel="manifest" href="">
+
+<!-- Tailwind CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- html5-qrcode : scan QR via caméra -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<!-- SheetJS : export Excel -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<!-- jsPDF + autoTable : export PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<!-- Polices -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#0B0C10;
+    --surface:#14161C;
+    --surface-2:#1B1E27;
+    --border:#262A35;
+    --text:#F3F4F6;
+    --muted:#8B93A7;
+    --accent:#6C5CE7;
+    --accent-2:#F5B942;
+    --success:#22C55E;
+    --warning:#F5B942;
+    --danger:#F0576B;
+  }
+  *{ -webkit-tap-highlight-color: transparent; }
+  html,body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    overscroll-behavior-y:none;
+  }
+  h1,h2,h3,.font-display{ font-family:'Space Grotesk',sans-serif; }
+  .font-mono{ font-family:'JetBrains Mono',monospace; }
+
+  ::-webkit-scrollbar{ width:6px; height:6px; }
+  ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:10px; }
+
+  /* Ticket / billet motif : perforation + encoches */
+  .ticket{
+    position:relative;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:16px;
+    overflow:hidden;
+  }
+  .ticket::after{
+    content:"";
+    position:absolute;
+    left:0; right:0;
+    top:var(--perf-top, 64px);
+    border-top:2px dashed var(--border);
+  }
+  .ticket .notch{
+    position:absolute;
+    width:16px; height:16px;
+    background:var(--bg);
+    border-radius:50%;
+    top:calc(var(--perf-top, 64px) - 8px);
+    z-index:2;
+  }
+  .ticket .notch.left{ left:-8px; }
+  .ticket .notch.right{ right:-8px; }
+
+  /* Stamp overlay pour retour de scan */
+  .scan-stamp{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .15s ease;
+    background:rgba(11,12,16,.55);
+    backdrop-filter: blur(2px);
+    z-index:20;
+  }
+  .scan-stamp.show{ opacity:1; }
+  .stamp-inner{
+    transform:rotate(-6deg) scale(.85);
+    border:4px solid currentColor;
+    border-radius:14px;
+    padding:14px 22px;
+    text-align:center;
+    background:rgba(20,22,28,.85);
+  }
+  .scan-stamp.show .stamp-inner{ animation:stampIn .28s cubic-bezier(.34,1.56,.64,1) forwards; }
+  @keyframes stampIn{
+    0%{ transform:rotate(-6deg) scale(.6); opacity:0; }
+    60%{ transform:rotate(-6deg) scale(1.06); opacity:1; }
+    100%{ transform:rotate(-6deg) scale(1); opacity:1; }
+  }
+  .stamp-success{ color:var(--success); }
+  .stamp-warning{ color:var(--warning); }
+  .stamp-error{ color:var(--danger); }
+  .stamp-title{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.5rem; letter-spacing:.08em; }
+  .stamp-sub{ font-family:'JetBrains Mono',monospace; font-size:.8rem; margin-top:4px; opacity:.9; }
+
+  .flash-success{ animation:flashGreen .5s ease; }
+  .flash-warning{ animation:flashYellow .5s ease; }
+  .flash-error{ animation:flashRed .5s ease; }
+  @keyframes flashGreen{ 0%{ box-shadow:0 0 0 6px rgba(34,197,94,.35);} 100%{ box-shadow:0 0 0 0 rgba(34,197,94,0);} }
+  @keyframes flashYellow{ 0%{ box-shadow:0 0 0 6px rgba(245,185,66,.35);} 100%{ box-shadow:0 0 0 0 rgba(245,185,66,0);} }
+  @keyframes flashRed{ 0%{ box-shadow:0 0 0 6px rgba(240,87,107,.35);} 100%{ box-shadow:0 0 0 0 rgba(240,87,107,0);} }
+
+  .view{ display:none; }
+  .view.active{ display:block; }
+
+  .navbtn{ color:var(--muted); transition:color .15s ease; }
+  .navbtn.active{ color:var(--text); }
+  .navbtn.active .navpill{ background:var(--accent); }
+
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(5,6,9,.7);
+    display:none; align-items:flex-end; justify-content:center;
+    z-index:50; backdrop-filter: blur(2px);
+  }
+  .modal-overlay.show{ display:flex; }
+  @media(min-width:640px){ .modal-overlay{ align-items:center; } }
+  .modal-panel{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:20px 20px 0 0; width:100%; max-width:480px;
+    max-height:88vh; overflow-y:auto;
+    animation:slideUp .22s ease;
+  }
+  @media(min-width:640px){ .modal-panel{ border-radius:20px; } }
+  @keyframes slideUp{ from{ transform:translateY(24px); opacity:0;} to{ transform:translateY(0); opacity:1;} }
+
+  #reader{ width:100%; border-radius:16px; overflow:hidden; background:#000; }
+  #reader video{ border-radius:16px; }
+
+  .toast{
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:12px; padding:10px 14px; font-size:.85rem;
+    box-shadow:0 8px 24px rgba(0,0,0,.35);
+    animation:toastIn .2s ease;
+  }
+  @keyframes toastIn{ from{ transform:translateY(8px); opacity:0;} to{ transform:translateY(0); opacity:1;} }
+
+  input[type=text], input[type=date], input[type=file], textarea, select{
+    background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+  }
+  input::placeholder, textarea::placeholder{ color:var(--muted); }
+  input:focus, textarea:focus, select:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+
+  .btn-primary{ background:var(--accent); color:#fff; }
+  .btn-primary:active{ transform:scale(.98); }
+  .btn-primary:disabled{ opacity:.4; }
+
+  table.report-table{ border-collapse:collapse; width:100%; font-size:.82rem; }
+  table.report-table th, table.report-table td{ border-bottom:1px solid var(--border); padding:8px 6px; text-align:left; }
+  table.report-table th{ color:var(--muted); font-weight:600; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; }
+</style>
+</head>
+<body class="min-h-screen pb-24">
+
+<div class="max-w-md mx-auto min-h-screen relative">
+
+  <!-- Barre supérieure -->
+  <header class="px-5 pt-6 pb-4 flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:var(--accent)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        <path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"></path>
+      </svg>
+    </div>
+    <div>
+      <h1 class="font-display font-bold text-lg leading-tight">Présence QR</h1>
+      <p class="text-xs" style="color:var(--muted)">Émargement par scan, sans friction</p>
+    </div>
+  </header>
+
+  <!-- ============ VUE 1 : BASES DE DONNÉES ============ -->
+  <main id="view-bases" class="view active px-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display font-semibold text-base">Bases de données</h2>
+      <button onclick="openDbFormModal()" class="btn-primary text-sm font-medium px-3 py-2 rounded-xl flex items-center gap-1">
+        <span class="text-lg leading-none">+</span> Nouvelle base
+      </button>
+    </div>
+    <div id="bases-list" class="space-y-3"></div>
+    <div id="bases-empty" class="hidden text-center py-14 px-4">
+      <p class="text-sm" style="color:var(--muted)">Aucune base pour l'instant.<br>Importez une liste d'apprenants ou de membres pour commencer.</p>
+    </div>
+  </main>
+
+  <!-- ============ VUE 2 : ÉVÉNEMENTS ============ -->
+  <main id="view-events" class="view px-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display font-semibold text-base">Événements</h2>
+      <button onclick="openEventFormModal()" class="btn-primary text-sm font-medium px-3 py-2 rounded-xl flex items-center gap-1">
+        <span class="text-lg leading-none">+</span> Nouvel événement
+      </button>
+    </div>
+    <div id="events-list" class="space-y-3"></div>
+    <div id="events-empty" class="hidden text-center py-14 px-4">
+      <p class="text-sm" style="color:var(--muted)">Aucun événement créé.<br>Créez-en un à partir d'une base existante.</p>
+    </div>
+  </main>
+
+  <!-- ============ VUE 3 : SCANNER ============ -->
+  <main id="view-scanner" class="view px-5 space-y-4">
+    <div id="scanner-noevent" class="hidden text-center py-14 px-4">
+      <p class="text-sm mb-4" style="color:var(--muted)">Aucun événement actif.<br>Activez un événement pour démarrer le scan.</p>
+      <button onclick="switchTab('events')" class="btn-primary text-sm font-medium px-4 py-2.5 rounded-xl">Aller aux événements</button>
+    </div>
+
+    <div id="scanner-content" class="hidden space-y-4">
+      <div class="ticket p-4" style="--perf-top:70px">
+        <div class="notch left"></div><div class="notch right"></div>
+        <p class="font-display font-semibold text-sm truncate" id="scanner-event-name">—</p>
+        <p class="text-xs font-mono" style="color:var(--muted)" id="scanner-event-meta">—</p>
+        <div class="grid grid-cols-3 gap-2 mt-4 pt-2">
+          <div class="text-center">
+            <p class="text-xl font-display font-bold" style="color:var(--success)" id="count-present">0</p>
+            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Présents</p>
+          </div>
+          <div class="text-center">
+            <p class="text-xl font-display font-bold" style="color:var(--muted)" id="count-absent">0</p>
+            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Absents</p>
+          </div>
+          <div class="text-center">
+            <p class="text-xl font-display font-bold" id="count-total">0</p>
+            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Total</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative rounded-2xl overflow-hidden border" style="border-color:var(--border)">
+        <div id="reader"></div>
+        <div class="scan-stamp" id="scan-stamp">
+          <div class="stamp-inner">
+            <p class="stamp-title">—</p>
+            <p class="stamp-sub">—</p>
+          </div>
+        </div>
+      </div>
+
+      <button id="scanner-toggle-btn" onclick="toggleScanner()" class="w-full text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border); color:var(--text)">Démarrer la caméra</button>
+
+      <div class="ticket p-4" style="--perf-top:34px">
+        <div class="notch left"></div><div class="notch right"></div>
+        <p class="text-xs uppercase tracking-wide mb-2" style="color:var(--muted)">Saisie manuelle</p>
+        <form onsubmit="event.preventDefault(); handleManualEntry();" class="flex gap-2">
+          <input id="manual-id-input" type="text" placeholder="ID à valider…" class="flex-1 rounded-xl px-3 py-2 text-sm font-mono">
+          <button type="submit" class="btn-primary text-sm font-medium px-4 rounded-xl">Valider</button>
+        </form>
+      </div>
+
+      <div>
+        <p class="text-xs uppercase tracking-wide mb-2" style="color:var(--muted)">Derniers scans</p>
+        <div id="recent-scans" class="space-y-2"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ VUE 4 : RAPPORT ============ -->
+  <main id="view-report" class="view px-5 space-y-4">
+    <h2 class="font-display font-semibold text-base">Rapport</h2>
+
+    <div>
+      <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Événement</label>
+      <select id="report-event-select" onchange="loadReportForEvent(this.value)" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm"></select>
+    </div>
+
+    <div id="report-empty" class="hidden text-center py-14 px-4">
+      <p class="text-sm" style="color:var(--muted)">Aucun événement disponible.<br>Créez un événement pour générer un rapport.</p>
+    </div>
+
+    <div id="report-content" class="hidden space-y-5">
+      <div class="ticket p-4" style="--perf-top:56px">
+        <div class="notch left"></div><div class="notch right"></div>
+        <p class="font-display font-semibold text-sm" id="report-event-name">—</p>
+        <p class="text-xs font-mono" style="color:var(--muted)" id="report-event-meta">—</p>
+        <div class="grid grid-cols-3 gap-2 mt-4 pt-2">
+          <div class="text-center"><p class="text-lg font-display font-bold" style="color:var(--success)" id="report-count-present">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Présents</p></div>
+          <div class="text-center"><p class="text-lg font-display font-bold" style="color:var(--muted)" id="report-count-absent">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Absents</p></div>
+          <div class="text-center"><p class="text-lg font-display font-bold" id="report-count-total">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Total</p></div>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-sm font-medium mb-2" style="color:var(--success)">Liste des présents</p>
+        <div class="rounded-xl border overflow-x-auto" style="border-color:var(--border)">
+          <table class="report-table"><thead><tr><th>ID</th><th>Nom</th><th>Prénom</th><th>Heure</th></tr></thead><tbody id="table-presents"></tbody></table>
+        </div>
+      </div>
+
+      <div>
+        <p class="text-sm font-medium mb-2" style="color:var(--danger)">Liste des absents</p>
+        <div class="rounded-xl border overflow-x-auto" style="border-color:var(--border)">
+          <table class="report-table"><thead><tr><th>ID</th><th>Nom</th><th>Prénom</th></tr></thead><tbody id="table-absents"></tbody></table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="exportCSV()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ CSV</button>
+        <button onclick="exportXLSX()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ Excel</button>
+        <button onclick="exportPDF()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ PDF</button>
+        <button onclick="exportWord()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ Word</button>
+      </div>
+
+      <button onclick="exportToGoogleWorkspace()" id="gw-export-btn" class="w-full text-sm font-medium py-3 rounded-xl" style="background:var(--accent-2); color:#1a1a1a;">
+        Exporter vers Google Workspace
+      </button>
+      <button onclick="openWebhookSettings()" class="w-full text-xs text-center" style="color:var(--muted)">Configurer le webhook Google Apps Script</button>
+    </div>
+  </main>
+
+</div>
+
+<!-- Navigation basse -->
+<nav class="fixed bottom-0 left-0 right-0 z-40" style="background:rgba(11,12,16,.92); backdrop-filter:blur(10px); border-top:1px solid var(--border)">
+  <div class="max-w-md mx-auto grid grid-cols-4 px-2 py-2">
+    <button onclick="switchTab('bases')" data-tab="bases" class="navbtn flex flex-col items-center gap-1 py-1.5">
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+      </span>
+      <span class="text-[10px] font-medium">Bases</span>
+    </button>
+    <button onclick="switchTab('events')" data-tab="events" class="navbtn flex flex-col items-center gap-1 py-1.5">
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+      </span>
+      <span class="text-[10px] font-medium">Événements</span>
+    </button>
+    <button onclick="switchTab('scanner')" data-tab="scanner" class="navbtn flex flex-col items-center gap-1 py-1.5">
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg>
+      </span>
+      <span class="text-[10px] font-medium">Scanner</span>
+    </button>
+    <button onclick="switchTab('report')" data-tab="report" class="navbtn flex flex-col items-center gap-1 py-1.5">
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"></path><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 12h6M9 16h6M9 8h2"></path></svg>
+      </span>
+      <span class="text-[10px] font-medium">Rapport</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ============ MODAL : Nouvelle base ============ -->
+<div class="modal-overlay" id="modal-db-form">
+  <div class="modal-panel p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-display font-semibold text-base">Nouvelle base</h3>
+      <button onclick="closeDbFormModal()" class="text-xl" style="color:var(--muted)">✕</button>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Nom de la base</label>
+        <input id="db-name-input" type="text" placeholder="Ex. Promo Agronomie 2026" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Importer un fichier CSV</label>
+        <input id="db-csv-file" type="file" accept=".csv,.txt" onchange="handleCsvFileInput(event)" class="w-full mt-1 rounded-xl px-3 py-2 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium" style="color:var(--muted)">
+      </div>
+      <div class="text-center text-xs" style="color:var(--muted)">— ou collez le texte —</div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Format : id_unique, nom, prenom</label>
+        <textarea id="db-paste-textarea" oninput="previewParticipants()" rows="5" placeholder="A001, Kodjo, Ama&#10;A002, Mensah, Kofi" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm font-mono"></textarea>
+      </div>
+      <p class="text-xs" style="color:var(--muted)"><span id="db-preview-count">0</span> participant(s) détecté(s)</p>
+      <button onclick="createDatabase()" id="db-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer la base</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL : Visualiser une base ============ -->
+<div class="modal-overlay" id="modal-db-view">
+  <div class="modal-panel p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-display font-semibold text-base" id="db-view-title">Base</h3>
+      <button onclick="closeDbViewModal()" class="text-xl" style="color:var(--muted)">✕</button>
+    </div>
+    <div class="rounded-xl border overflow-x-auto" style="border-color:var(--border)">
+      <table class="report-table"><thead><tr><th>ID</th><th>Nom</th><th>Prénom</th></tr></thead><tbody id="db-view-table"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL : Nouvel événement ============ -->
+<div class="modal-overlay" id="modal-event-form">
+  <div class="modal-panel p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-display font-semibold text-base">Nouvel événement</h3>
+      <button onclick="closeEventFormModal()" class="text-xl" style="color:var(--muted)">✕</button>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Nom de l'événement</label>
+        <input id="event-name-input" type="text" placeholder="Ex. Assemblée générale" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Date</label>
+        <input id="event-date-input" type="date" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Base de données <span style="color:var(--danger)">*</span></label>
+        <select id="event-db-select" onchange="validateEventForm()" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
+          <option value="">Sélectionner une base…</option>
+        </select>
+      </div>
+      <button onclick="createEvent()" id="event-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer l'événement</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL : Webhook Google Workspace ============ -->
+<div class="modal-overlay" id="modal-webhook">
+  <div class="modal-panel p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-display font-semibold text-base">Webhook Google Apps Script</h3>
+      <button onclick="closeWebhookSettings()" class="text-xl" style="color:var(--muted)">✕</button>
+    </div>
+    <div class="space-y-4">
+      <p class="text-xs" style="color:var(--muted)">Collez l'URL de déploiement de votre Google Apps Script (Web App). Elle est enregistrée sur cet appareil uniquement.</p>
+      <input id="webhook-url-input" type="text" placeholder="https://script.google.com/macros/s/…/exec" class="w-full rounded-xl px-3 py-2.5 text-sm font-mono">
+      <div class="flex gap-2">
+        <button onclick="saveWebhookSettings()" class="btn-primary flex-1 text-sm font-medium py-2.5 rounded-xl">Enregistrer</button>
+        <button onclick="resetWebhookSettings()" class="flex-1 text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">Réinitialiser</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Conteneur des notifications -->
+<div id="toast-container" class="fixed bottom-24 left-0 right-0 z-50 flex flex-col items-center gap-2 px-5 pointer-events-none"></div>
+
+<script>
+/* =========================================================
+   CONFIGURATION
+   ========================================================= */
+const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzm5axW7-RIlx9dTlj_S8MtUtJYIexDd3GqMNlry6_BSXM3nAwFXDm596goeoferLQy/exec"; // URL du Web App Google Apps Script
+
+const STORAGE_KEYS = {
+  databases: 'attendance_pwa_databases',
+  events: 'attendance_pwa_events',
+  activeEvent: 'attendance_pwa_active_event',
+  webhook: 'attendance_pwa_webhook_override'
+};
+
+/* =========================================================
+   UTILITAIRES
+   ========================================================= */
+function uid(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+}
+function nowTime(){
+  const d = new Date();
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2,'0')).join(':');
+}
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function loadDatabases(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEYS.databases)) || []; }catch(e){ return []; } }
+function saveDatabases(arr){ localStorage.setItem(STORAGE_KEYS.databases, JSON.stringify(arr)); }
+function loadEvents(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEYS.events)) || []; }catch(e){ return []; } }
+function saveEvents(arr){ localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(arr)); }
+function getActiveEventId(){ return localStorage.getItem(STORAGE_KEYS.activeEvent) || null; }
+function setActiveEventId(id){ if(id) localStorage.setItem(STORAGE_KEYS.activeEvent, id); else localStorage.removeItem(STORAGE_KEYS.activeEvent); }
+function getWebhookUrl(){ return localStorage.getItem(STORAGE_KEYS.webhook) || WEBHOOK_URL || ""; }
+function setWebhookUrl(url){ if(url) localStorage.setItem(STORAGE_KEYS.webhook, url); else localStorage.removeItem(STORAGE_KEYS.webhook); }
+
+function toast(message, type='info'){
+  const container = document.getElementById('toast-container');
+  const colors = { success:'var(--success)', warning:'var(--warning)', error:'var(--danger)', info:'var(--accent)' };
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.style.borderLeft = `3px solid ${colors[type] || colors.info}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity .25s'; setTimeout(()=>el.remove(), 250); }, 2600);
+}
+
+function downloadBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+function fileBaseName(event){
+  const safe = (event.nom || 'evenement').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_');
+  return `${safe}_${event.date || todayISO()}`;
+}
+
+/* =========================================================
+   SON (bips) via WebAudio — aucun fichier externe requis
+   ========================================================= */
+let audioCtx = null;
+function getAudioCtx(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playTone(ctx, freq, delay, dur, wave){
+  const t0 = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = wave || 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(0.32, t0 + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+function beep(type){
+  try{
+    const ctx = getAudioCtx();
+    if(ctx.state === 'suspended') ctx.resume();
+    if(type === 'success') playTone(ctx, 1046, 0, 0.09, 'sine');
+    else if(type === 'warning'){ playTone(ctx, 659, 0, 0.08, 'triangle'); playTone(ctx, 659, 0.14, 0.08, 'triangle'); }
+    else if(type === 'error') playTone(ctx, 200, 0, 0.28, 'sawtooth');
+  }catch(e){ /* audio indisponible, on ignore */ }
+}
+
+/* =========================================================
+   NAVIGATION ENTRE ONGLETS
+   ========================================================= */
+let currentTab = 'bases';
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + tab).classList.add('active');
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+
+  if(tab !== 'scanner') stopScanner();
+
+  if(tab === 'bases') renderBases();
+  if(tab === 'events') renderEvents();
+  if(tab === 'scanner'){
+    renderScannerView();
+  }
+  if(tab === 'report'){
+    renderReportEventSelect();
+  }
+  window.scrollTo({ top:0, behavior:'instant' });
+}
+
+/* =========================================================
+   1. BASES DE DONNÉES
+   ========================================================= */
+let pendingParticipants = [];
+
+function parseParticipantsText(text){
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  if(lines.length === 0) return [];
+  let start = 0;
+  const firstCols = lines[0].split(',').map(c => c.trim().toLowerCase());
+  if(firstCols.includes('id') || firstCols.includes('id_unique') || firstCols.includes('nom')) start = 1;
+  const seen = new Set();
+  const participants = [];
+  for(let i = start; i < lines.length; i++){
+    const cols = lines[i].split(',').map(c => c.trim());
+    const id = cols[0];
+    if(!id || seen.has(id)) continue;
+    seen.add(id);
+    participants.push({ id, nom: cols[1] || '', prenom: cols[2] || '' });
+  }
+  return participants;
+}
+
+function previewParticipants(){
+  const text = document.getElementById('db-paste-textarea').value;
+  pendingParticipants = parseParticipantsText(text);
+  document.getElementById('db-preview-count').textContent = pendingParticipants.length;
+  validateDbForm();
+}
+
+function handleCsvFileInput(evt){
+  const file = evt.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById('db-paste-textarea').value = reader.result;
+    previewParticipants();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+function validateDbForm(){
+  const name = document.getElementById('db-name-input').value.trim();
+  document.getElementById('db-create-btn').disabled = !(name && pendingParticipants.length > 0);
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('db-name-input').addEventListener('input', validateDbForm);
+});
+
+function openDbFormModal(){
+  document.getElementById('db-name-input').value = '';
+  document.getElementById('db-paste-textarea').value = '';
+  document.getElementById('db-csv-file').value = '';
+  document.getElementById('db-preview-count').textContent = '0';
+  pendingParticipants = [];
+  document.getElementById('db-create-btn').disabled = true;
+  document.getElementById('modal-db-form').classList.add('show');
+}
+function closeDbFormModal(){ document.getElementById('modal-db-form').classList.remove('show'); }
+
+function createDatabase(){
+  const name = document.getElementById('db-name-input').value.trim();
+  if(!name || pendingParticipants.length === 0) return;
+  const databases = loadDatabases();
+  databases.push({ id: uid(), name, createdAt: Date.now(), participants: pendingParticipants });
+  saveDatabases(databases);
+  closeDbFormModal();
+  renderBases();
+  toast(`Base "${name}" créée avec ${pendingParticipants.length} participant(s).`, 'success');
+}
+
+function renderBases(){
+  const databases = loadDatabases();
+  const list = document.getElementById('bases-list');
+  const empty = document.getElementById('bases-empty');
+  if(databases.length === 0){ list.innerHTML = ''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  list.innerHTML = databases.slice().reverse().map(db => `
+    <div class="ticket p-4" style="--perf-top:58px">
+      <div class="notch left"></div><div class="notch right"></div>
+      <p class="font-display font-semibold text-sm">${esc(db.name)}</p>
+      <p class="text-xs" style="color:var(--muted)">${new Date(db.createdAt).toLocaleDateString('fr-FR')}</p>
+      <div class="flex items-center justify-between mt-4 pt-1">
+        <span class="text-xs font-mono px-2 py-1 rounded-lg" style="background:var(--surface-2); color:var(--muted)">${db.participants.length} inscrit(s)</span>
+        <div class="flex gap-3">
+          <button onclick="viewDatabase('${db.id}')" class="text-xs font-medium" style="color:var(--accent)">Voir</button>
+          <button onclick="deleteDatabase('${db.id}')" class="text-xs font-medium" style="color:var(--danger)">Supprimer</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function viewDatabase(id){
+  const db = loadDatabases().find(d => d.id === id);
+  if(!db) return;
+  document.getElementById('db-view-title').textContent = db.name;
+  document.getElementById('db-view-table').innerHTML = db.participants.map(p => `
+    <tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>
+  `).join('');
+  document.getElementById('modal-db-view').classList.add('show');
+}
+function closeDbViewModal(){ document.getElementById('modal-db-view').classList.remove('show'); }
+
+function deleteDatabase(id){
+  const db = loadDatabases().find(d => d.id === id);
+  if(!db) return;
+  if(!confirm(`Supprimer la base "${db.name}" ? Cette action est irréversible.`)) return;
+  saveDatabases(loadDatabases().filter(d => d.id !== id));
+  renderBases();
+  toast('Base supprimée.', 'info');
+}
+
+/* =========================================================
+   2. ÉVÉNEMENTS
+   ========================================================= */
+function openEventFormModal(){
+  document.getElementById('event-name-input').value = '';
+  document.getElementById('event-date-input').value = todayISO();
+  const select = document.getElementById('event-db-select');
+  const databases = loadDatabases();
+  select.innerHTML = '<option value="">Sélectionner une base…</option>' +
+    databases.map(db => `<option value="${db.id}">${esc(db.name)} (${db.participants.length})</option>`).join('');
+  document.getElementById('event-create-btn').disabled = true;
+  if(databases.length === 0){
+    toast('Créez d\'abord une base de données.', 'warning');
+    return;
+  }
+  document.getElementById('modal-event-form').classList.add('show');
+}
+function closeEventFormModal(){ document.getElementById('modal-event-form').classList.remove('show'); }
+
+function validateEventForm(){
+  const name = document.getElementById('event-name-input').value.trim();
+  const date = document.getElementById('event-date-input').value;
+  const dbId = document.getElementById('event-db-select').value;
+  document.getElementById('event-create-btn').disabled = !(name && date && dbId);
+}
+
+function createEvent(){
+  const name = document.getElementById('event-name-input').value.trim();
+  const date = document.getElementById('event-date-input').value;
+  const dbId = document.getElementById('event-db-select').value;
+  if(!name || !date || !dbId) return;
+  const db = loadDatabases().find(d => d.id === dbId);
+  if(!db) return;
+  const newEvent = {
+    id: uid(),
+    nom: name,
+    date,
+    dbId: db.id,
+    dbName: db.name,
+    createdAt: Date.now(),
+    participants: db.participants.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom, status: 'Absent', scanTime: null }))
+  };
+  const events = loadEvents();
+  events.push(newEvent);
+  saveEvents(events);
+  setActiveEventId(newEvent.id);
+  closeEventFormModal();
+  renderEvents();
+  toast(`Événement "${name}" créé — prêt à scanner.`, 'success');
+  switchTab('scanner');
+}
+
+function renderEvents(){
+  const events = loadEvents().slice().reverse();
+  const activeId = getActiveEventId();
+  const list = document.getElementById('events-list');
+  const empty = document.getElementById('events-empty');
+  if(events.length === 0){ list.innerHTML = ''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  list.innerHTML = events.map(ev => {
+    const present = ev.participants.filter(p => p.status === 'Présent').length;
+    const isActive = ev.id === activeId;
+    return `
+    <div class="ticket p-4" style="--perf-top:72px">
+      <div class="notch left"></div><div class="notch right"></div>
+      <div class="flex items-start justify-between">
+        <div class="min-w-0">
+          <p class="font-display font-semibold text-sm truncate">${esc(ev.nom)}</p>
+          <p class="text-xs font-mono" style="color:var(--muted)">${esc(ev.date)} • ${esc(ev.dbName)}</p>
+        </div>
+        ${isActive ? `<span class="text-[10px] font-medium px-2 py-1 rounded-full shrink-0" style="background:var(--accent); color:#fff">En cours</span>` : ''}
+      </div>
+      <div class="flex items-center justify-between mt-4 pt-1">
+        <span class="text-xs font-mono px-2 py-1 rounded-lg" style="background:var(--surface-2); color:var(--muted)">${present}/${ev.participants.length} présents</span>
+        <div class="flex gap-3">
+          ${!isActive ? `<button onclick="activateEvent('${ev.id}')" class="text-xs font-medium" style="color:var(--accent)">Activer</button>` : ''}
+          <button onclick="goToReport('${ev.id}')" class="text-xs font-medium" style="color:var(--accent-2)">Rapport</button>
+          <button onclick="deleteEvent('${ev.id}')" class="text-xs font-medium" style="color:var(--danger)">Supprimer</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function activateEvent(id){
+  setActiveEventId(id);
+  renderEvents();
+  toast('Événement activé.', 'success');
+  switchTab('scanner');
+}
+
+function goToReport(id){
+  switchTab('report');
+  setTimeout(() => {
+    document.getElementById('report-event-select').value = id;
+    loadReportForEvent(id);
+  }, 0);
+}
+
+function deleteEvent(id){
+  const ev = loadEvents().find(e => e.id === id);
+  if(!ev) return;
+  if(!confirm(`Supprimer l'événement "${ev.nom}" ? Les données de présence seront perdues.`)) return;
+  saveEvents(loadEvents().filter(e => e.id !== id));
+  if(getActiveEventId() === id) setActiveEventId(null);
+  renderEvents();
+  toast('Événement supprimé.', 'info');
+}
+
+/* =========================================================
+   3. SCANNER
+   ========================================================= */
+let html5QrCode = null;
+let scannerRunning = false;
+let scanPaused = false;
+let recentScans = [];
+
+function renderScannerView(){
+  const activeId = getActiveEventId();
+  const event = loadEvents().find(e => e.id === activeId);
+  const noEvent = document.getElementById('scanner-noevent');
+  const content = document.getElementById('scanner-content');
+  if(!event){
+    noEvent.classList.remove('hidden');
+    content.classList.add('hidden');
+    return;
+  }
+  noEvent.classList.add('hidden');
+  content.classList.remove('hidden');
+  document.getElementById('scanner-event-name').textContent = event.nom;
+  document.getElementById('scanner-event-meta').textContent = `${event.date} • ${event.dbName}`;
+  updateScannerCounters(event);
+  renderRecentScans();
+  startScanner();
+}
+
+function updateScannerCounters(event){
+  const present = event.participants.filter(p => p.status === 'Présent').length;
+  const total = event.participants.length;
+  document.getElementById('count-present').textContent = present;
+  document.getElementById('count-absent').textContent = total - present;
+  document.getElementById('count-total').textContent = total;
+}
+
+async function toggleScanner(){
+  if(scannerRunning) await stopScanner();
+  else await startScanner();
+}
+
+async function startScanner(){
+  if(scannerRunning) return;
+  const activeId = getActiveEventId();
+  if(!activeId || currentTab !== 'scanner') return;
+  const readerEl = document.getElementById('reader');
+  if(!readerEl) return;
+  readerEl.innerHTML = '';
+  try{
+    html5QrCode = new Html5Qrcode('reader');
+    await html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      (decodedText) => {
+        if(scanPaused) return;
+        scanPaused = true;
+        processScan(decodedText);
+        try{ html5QrCode.pause(true); }catch(e){}
+        setTimeout(() => { try{ html5QrCode.resume(); }catch(e){} scanPaused = false; }, 1300);
+      },
+      () => { /* erreurs de décodage image par image — ignorées */ }
+    );
+    scannerRunning = true;
+    document.getElementById('scanner-toggle-btn').textContent = 'Arrêter la caméra';
+  }catch(err){
+    scannerRunning = false;
+    document.getElementById('scanner-toggle-btn').textContent = 'Démarrer la caméra';
+    toast('Caméra inaccessible. Utilisez la saisie manuelle ci-dessous.', 'error');
+  }
+}
+
+async function stopScanner(){
+  if(!scannerRunning || !html5QrCode) return;
+  try{ await html5QrCode.stop(); html5QrCode.clear(); }catch(e){}
+  scannerRunning = false;
+  const btn = document.getElementById('scanner-toggle-btn');
+  if(btn) btn.textContent = 'Démarrer la caméra';
+}
+
+function handleManualEntry(){
+  const input = document.getElementById('manual-id-input');
+  const val = input.value.trim();
+  if(!val) return;
+  processScan(val);
+  input.value = '';
+  input.focus();
+}
+
+function processScan(rawId){
+  const id = String(rawId).trim();
+  if(!id) return;
+  const events = loadEvents();
+  const idx = events.findIndex(e => e.id === getActiveEventId());
+  if(idx === -1){ toast('Aucun événement actif.', 'error'); return; }
+  const event = events[idx];
+  const p = event.participants.find(pp => pp.id === id);
+
+  if(!p){
+    showScanFeedback('error', { id });
+    beep('error');
+    pushRecentScan('error', `Code inconnu : ${id}`);
+    return;
+  }
+  if(p.status === 'Présent'){
+    showScanFeedback('warning', p);
+    beep('warning');
+    pushRecentScan('warning', `${p.prenom} ${p.nom} — déjà scanné à ${p.scanTime}`);
+    return;
+  }
+  p.status = 'Présent';
+  p.scanTime = nowTime();
+  saveEvents(events);
+  showScanFeedback('success', p);
+  beep('success');
+  pushRecentScan('success', `${p.prenom} ${p.nom} — ${p.scanTime}`);
+  updateScannerCounters(event);
+}
+
+function showScanFeedback(type, data){
+  const el = document.getElementById('scan-stamp');
+  const titles = { success: 'PRÉSENT', warning: 'DÉJÀ SCANNÉ', error: 'INCONNU' };
+  const sub = type === 'error'
+    ? `Code : ${data.id}`
+    : `${data.prenom} ${data.nom} • ${data.scanTime || ''}`;
+  el.querySelector('.stamp-title').textContent = titles[type];
+  el.querySelector('.stamp-sub').textContent = sub;
+  el.className = 'scan-stamp show stamp-' + type;
+  clearTimeout(window.__stampTimer);
+  window.__stampTimer = setTimeout(() => { el.classList.remove('show'); }, 1300);
+}
+
+function pushRecentScan(type, label){
+  recentScans.unshift({ type, label, time: nowTime() });
+  recentScans = recentScans.slice(0, 6);
+  renderRecentScans();
+}
+
+function renderRecentScans(){
+  const container = document.getElementById('recent-scans');
+  if(!container) return;
+  const colors = { success: 'var(--success)', warning: 'var(--warning)', error: 'var(--danger)' };
+  if(recentScans.length === 0){
+    container.innerHTML = `<p class="text-xs" style="color:var(--muted)">Les scans récents apparaîtront ici.</p>`;
+    return;
+  }
+  container.innerHTML = recentScans.map(s => `
+    <div class="flex items-center gap-2 text-xs rounded-lg px-3 py-2" style="background:var(--surface-2)">
+      <span class="w-2 h-2 rounded-full shrink-0" style="background:${colors[s.type]}"></span>
+      <span class="truncate flex-1">${esc(s.label)}</span>
+    </div>
+  `).join('');
+}
+
+/* =========================================================
+   4. RAPPORT & EXPORTS
+   ========================================================= */
+function renderReportEventSelect(){
+  const events = loadEvents().slice().reverse();
+  const select = document.getElementById('report-event-select');
+  const empty = document.getElementById('report-empty');
+  const content = document.getElementById('report-content');
+  if(events.length === 0){
+    select.innerHTML = '';
+    empty.classList.remove('hidden');
+    content.classList.add('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  select.innerHTML = events.map(ev => `<option value="${ev.id}">${esc(ev.nom)} — ${esc(ev.date)}</option>`).join('');
+  const activeId = getActiveEventId();
+  const preselect = events.find(e => e.id === activeId) ? activeId : events[0].id;
+  select.value = preselect;
+  loadReportForEvent(preselect);
+}
+
+function getSelectedReportEvent(){
+  const id = document.getElementById('report-event-select').value;
+  return loadEvents().find(e => e.id === id) || null;
+}
+
+function loadReportForEvent(id){
+  const event = loadEvents().find(e => e.id === id);
+  const content = document.getElementById('report-content');
+  if(!event){ content.classList.add('hidden'); return; }
+  content.classList.remove('hidden');
+
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+
+  document.getElementById('report-event-name').textContent = event.nom;
+  document.getElementById('report-event-meta').textContent = `${event.date} • ${event.dbName}`;
+  document.getElementById('report-count-present').textContent = presents.length;
+  document.getElementById('report-count-absent').textContent = absents.length;
+  document.getElementById('report-count-total').textContent = event.participants.length;
+
+  document.getElementById('table-presents').innerHTML = presents.length
+    ? presents.map(p => `<tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td><td class="font-mono">${esc(p.scanTime)}</td></tr>`).join('')
+    : `<tr><td colspan="4" class="text-center py-4" style="color:var(--muted)">Aucun présent pour l'instant.</td></tr>`;
+
+  document.getElementById('table-absents').innerHTML = absents.length
+    ? absents.map(p => `<tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>`).join('')
+    : `<tr><td colspan="3" class="text-center py-4" style="color:var(--muted)">Tout le monde est présent 🎉</td></tr>`;
+}
+
+function csvEscape(v){
+  v = String(v ?? '');
+  if(/[",;\n]/.test(v)) return '"' + v.replace(/"/g,'""') + '"';
+  return v;
+}
+
+function exportCSV(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const rows = [['ID','Nom','Prénom','Statut','Heure de scan']];
+  event.participants.forEach(p => rows.push([p.id, p.nom, p.prenom, p.status, p.scanTime || '']));
+  const csv = rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
+  downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }), fileBaseName(event) + '.csv');
+  toast('Export CSV téléchargé.', 'success');
+}
+
+function exportXLSX(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const presents = event.participants.filter(p => p.status === 'Présent').map(p => ({ ID:p.id, Nom:p.nom, Prénom:p.prenom, 'Heure de scan':p.scanTime }));
+  const absents = event.participants.filter(p => p.status === 'Absent').map(p => ({ ID:p.id, Nom:p.nom, Prénom:p.prenom }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presents.length ? presents : [{ID:'',Nom:'',Prénom:'','Heure de scan':''}]), 'Présents');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(absents.length ? absents : [{ID:'',Nom:'',Prénom:''}]), 'Absents');
+  XLSX.writeFile(wb, fileBaseName(event) + '.xlsx');
+  toast('Export Excel téléchargé.', 'success');
+}
+
+function exportPDF(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+
+  doc.setFontSize(15); doc.text(event.nom, 14, 16);
+  doc.setFontSize(9); doc.setTextColor(120); doc.text(`Date : ${event.date}   •   Base : ${event.dbName}`, 14, 22);
+
+  doc.setFontSize(11); doc.setTextColor(34,150,90); doc.text(`Présents (${presents.length})`, 14, 32);
+  doc.autoTable({
+    startY: 36,
+    head: [['ID','Nom','Prénom','Heure']],
+    body: presents.map(p => [p.id, p.nom, p.prenom, p.scanTime || '']),
+    theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [34,197,94] }
+  });
+
+  let y = doc.lastAutoTable.finalY + 10;
+  doc.setFontSize(11); doc.setTextColor(210,60,80); doc.text(`Absents (${absents.length})`, 14, y);
+  doc.autoTable({
+    startY: y + 4,
+    head: [['ID','Nom','Prénom']],
+    body: absents.map(p => [p.id, p.nom, p.prenom]),
+    theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [240,87,107] }
+  });
+
+  doc.save(fileBaseName(event) + '.pdf');
+  toast('Export PDF téléchargé.', 'success');
+}
+
+function exportWord(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+  const rowsP = presents.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td><td>${esc(p.scanTime || '')}</td></tr>`).join('');
+  const rowsA = absents.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>`).join('');
+  const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+  <head><meta charset="utf-8"><title>${esc(event.nom)}</title></head>
+  <body style="font-family:Calibri, Arial, sans-serif;">
+    <h2>${esc(event.nom)}</h2>
+    <p>Date : ${esc(event.date)} — Base : ${esc(event.dbName)}</p>
+    <h3 style="color:#22C55E;">Présents (${presents.length})</h3>
+    <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;">
+      <tr style="background:#22C55E;color:#ffffff;"><th>ID</th><th>Nom</th><th>Prénom</th><th>Heure</th></tr>
+      ${rowsP || '<tr><td colspan="4">Aucun présent</td></tr>'}
+    </table>
+    <br>
+    <h3 style="color:#F0576B;">Absents (${absents.length})</h3>
+    <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;">
+      <tr style="background:#F0576B;color:#ffffff;"><th>ID</th><th>Nom</th><th>Prénom</th></tr>
+      ${rowsA || '<tr><td colspan="3">Aucun absent</td></tr>'}
+    </table>
+  </body></html>`;
+  downloadBlob(new Blob(['\ufeff' + html], { type: 'application/msword' }), fileBaseName(event) + '.doc');
+  toast('Export Word téléchargé.', 'success');
+}
+
+async function exportToGoogleWorkspace(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const url = getWebhookUrl();
+  if(!url){
+    toast('Configurez d\'abord l\'URL du webhook.', 'warning');
+    openWebhookSettings();
+    return;
+  }
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+  const payload = {
+    nom_evenement: event.nom,
+    date: event.date,
+    base_utilisee: event.dbName,
+    total: event.participants.length,
+    nb_presents: presents.length,
+    nb_absents: absents.length,
+    liste_presents: presents.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom, heure: p.scanTime })),
+    liste_absents: absents.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom }))
+  };
+
+  const btn = document.getElementById('gw-export-btn');
+  const originalText = btn.textContent;
+  btn.textContent = 'Envoi en cours…';
+  btn.disabled = true;
+
+  try{
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if(res.ok || res.type === 'opaque'){
+      toast('Rapport envoyé vers Google Workspace ✓', 'success');
+    }else{
+      toast(`Le script a répondu avec une erreur (${res.status}).`, 'error');
+    }
+  }catch(err){
+    // Repli en mode no-cors : la requête part mais la réponse n'est pas lisible
+    try{
+      await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      toast('Envoyé (réponse non vérifiable selon la config CORS du script).', 'warning');
+    }catch(err2){
+      toast('Échec de l\'envoi. Vérifiez l\'URL du webhook et votre connexion.', 'error');
+    }
+  }finally{
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+}
+
+function openWebhookSettings(){
+  document.getElementById('webhook-url-input').value = getWebhookUrl();
+  document.getElementById('modal-webhook').classList.add('show');
+}
+function closeWebhookSettings(){ document.getElementById('modal-webhook').classList.remove('show'); }
+function saveWebhookSettings(){
+  const url = document.getElementById('webhook-url-input').value.trim();
+  setWebhookUrl(url);
+  closeWebhookSettings();
+  toast('Webhook enregistré.', 'success');
+}
+function resetWebhookSettings(){
+  setWebhookUrl('');
+  document.getElementById('webhook-url-input').value = '';
+  toast('Webhook réinitialisé.', 'info');
+}
+
+/* =========================================================
+   INITIALISATION / PWA
+   ========================================================= */
+(function setupManifest(){
+  const manifest = {
+    name: 'Présence QR — Gestion de présences',
+    short_name: 'Présence QR',
+    start_url: '.',
+    display: 'standalone',
+    background_color: '#0B0C10',
+    theme_color: '#0B0C10',
+    icons: []
+  };
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  document.getElementById('manifest-link').setAttribute('href', URL.createObjectURL(blob));
+})();
+
+document.addEventListener('DOMContentLoaded', () => {
+  renderBases();
+  renderEvents();
+  const activeId = getActiveEventId();
+  const hasActive = loadEvents().some(e => e.id === activeId);
+  if(loadDatabases().length === 0){
+    switchTab('bases');
+  }else if(hasActive){
+    switchTab('scanner');
+  }else{
+    switchTab('events');
+  }
+});
+
+// Fermer les modales en cliquant sur l'arrière-plan
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', (e) => { if(e.target === overlay) overlay.classList.remove('show'); });
+});
+</script>
+</body>
+</html>
