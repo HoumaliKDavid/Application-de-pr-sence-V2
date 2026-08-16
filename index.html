@@ -4,158 +4,69 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
 <title>Présence QR — Gestion de présences</title>
-<meta name="description" content="Gestion avancée de présences par scan de QR Code">
 <meta name="theme-color" content="#0B0C10">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link id="manifest-link" rel="manifest" href="">
 
-<!-- Tailwind CDN -->
 <script src="https://cdn.tailwindcss.com"></script>
-
-<!-- html5-qrcode : scan QR via caméra -->
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-
-<!-- SheetJS : export Excel -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
-<!-- jsPDF + autoTable : export PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
-<!-- Polices -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
 <style>
   :root{
-    --bg:#0B0C10;
-    --surface:#14161C;
-    --surface-2:#1B1E27;
-    --border:#262A35;
-    --text:#F3F4F6;
-    --muted:#8B93A7;
-    --accent:#6C5CE7;
-    --accent-2:#F5B942;
-    --success:#22C55E;
-    --warning:#F5B942;
-    --danger:#F0576B;
+    --bg:#0B0C10; --surface:#14161C; --surface-2:#1B1E27; --border:#262A35;
+    --text:#F3F4F6; --muted:#8B93A7;
+    --accent:#6C5CE7; --accent-2:#F5B942;
+    --success:#22C55E; --warning:#F5B942; --danger:#F0576B;
   }
   *{ -webkit-tap-highlight-color: transparent; }
-  html,body{
-    background:var(--bg);
-    color:var(--text);
-    font-family:'Inter',system-ui,sans-serif;
-    overscroll-behavior-y:none;
-  }
+  html,body{ background:var(--bg); color:var(--text); font-family:'Inter',system-ui,sans-serif; overscroll-behavior-y:none; }
   h1,h2,h3,.font-display{ font-family:'Space Grotesk',sans-serif; }
   .font-mono{ font-family:'JetBrains Mono',monospace; }
-
   ::-webkit-scrollbar{ width:6px; height:6px; }
   ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:10px; }
 
-  /* Ticket / billet motif : perforation + encoches */
-  .ticket{
-    position:relative;
-    background:var(--surface);
-    border:1px solid var(--border);
-    border-radius:16px;
-    overflow:hidden;
-  }
-  .ticket::after{
-    content:"";
-    position:absolute;
-    left:0; right:0;
-    top:var(--perf-top, 64px);
-    border-top:2px dashed var(--border);
-  }
-  .ticket .notch{
-    position:absolute;
-    width:16px; height:16px;
-    background:var(--bg);
-    border-radius:50%;
-    top:calc(var(--perf-top, 64px) - 8px);
-    z-index:2;
-  }
-  .ticket .notch.left{ left:-8px; }
-  .ticket .notch.right{ right:-8px; }
+  .ticket{ position:relative; background:var(--surface); border:1px solid var(--border); border-radius:16px; overflow:hidden; }
+  .ticket::after{ content:""; position:absolute; left:0; right:0; top:var(--perf-top,64px); border-top:2px dashed var(--border); }
+  .ticket .notch{ position:absolute; width:16px; height:16px; background:var(--bg); border-radius:50%; top:calc(var(--perf-top,64px) - 8px); z-index:2; }
+  .ticket .notch.left{ left:-8px; } .ticket .notch.right{ right:-8px; }
 
-  /* Stamp overlay pour retour de scan */
-  .scan-stamp{
-    position:absolute; inset:0;
-    display:flex; align-items:center; justify-content:center;
-    pointer-events:none;
-    opacity:0;
-    transition:opacity .15s ease;
-    background:rgba(11,12,16,.55);
-    backdrop-filter: blur(2px);
-    z-index:20;
-  }
+  .scan-stamp{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; opacity:0; transition:opacity .15s ease; background:rgba(11,12,16,.55); backdrop-filter:blur(2px); z-index:20; }
   .scan-stamp.show{ opacity:1; }
-  .stamp-inner{
-    transform:rotate(-6deg) scale(.85);
-    border:4px solid currentColor;
-    border-radius:14px;
-    padding:14px 22px;
-    text-align:center;
-    background:rgba(20,22,28,.85);
-  }
+  .stamp-inner{ transform:rotate(-6deg) scale(.85); border:4px solid currentColor; border-radius:14px; padding:14px 22px; text-align:center; background:rgba(20,22,28,.85); }
   .scan-stamp.show .stamp-inner{ animation:stampIn .28s cubic-bezier(.34,1.56,.64,1) forwards; }
-  @keyframes stampIn{
-    0%{ transform:rotate(-6deg) scale(.6); opacity:0; }
-    60%{ transform:rotate(-6deg) scale(1.06); opacity:1; }
-    100%{ transform:rotate(-6deg) scale(1); opacity:1; }
-  }
-  .stamp-success{ color:var(--success); }
-  .stamp-warning{ color:var(--warning); }
-  .stamp-error{ color:var(--danger); }
+  @keyframes stampIn{ 0%{transform:rotate(-6deg) scale(.6);opacity:0;} 60%{transform:rotate(-6deg) scale(1.06);opacity:1;} 100%{transform:rotate(-6deg) scale(1);opacity:1;} }
+  .stamp-success{ color:var(--success); } .stamp-warning{ color:var(--warning); } .stamp-error{ color:var(--danger); }
   .stamp-title{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.5rem; letter-spacing:.08em; }
   .stamp-sub{ font-family:'JetBrains Mono',monospace; font-size:.8rem; margin-top:4px; opacity:.9; }
 
-  .flash-success{ animation:flashGreen .5s ease; }
-  .flash-warning{ animation:flashYellow .5s ease; }
-  .flash-error{ animation:flashRed .5s ease; }
-  @keyframes flashGreen{ 0%{ box-shadow:0 0 0 6px rgba(34,197,94,.35);} 100%{ box-shadow:0 0 0 0 rgba(34,197,94,0);} }
-  @keyframes flashYellow{ 0%{ box-shadow:0 0 0 6px rgba(245,185,66,.35);} 100%{ box-shadow:0 0 0 0 rgba(245,185,66,0);} }
-  @keyframes flashRed{ 0%{ box-shadow:0 0 0 6px rgba(240,87,107,.35);} 100%{ box-shadow:0 0 0 0 rgba(240,87,107,0);} }
-
-  .view{ display:none; }
-  .view.active{ display:block; }
+  .view{ display:none; } .view.active{ display:block; }
 
   .navbtn{ color:var(--muted); transition:color .15s ease; }
   .navbtn.active{ color:var(--text); }
   .navbtn.active .navpill{ background:var(--accent); }
 
-  .modal-overlay{
-    position:fixed; inset:0; background:rgba(5,6,9,.7);
-    display:none; align-items:flex-end; justify-content:center;
-    z-index:50; backdrop-filter: blur(2px);
-  }
+  .modal-overlay{ position:fixed; inset:0; background:rgba(5,6,9,.7); display:none; align-items:flex-end; justify-content:center; z-index:50; backdrop-filter:blur(2px); }
   .modal-overlay.show{ display:flex; }
   @media(min-width:640px){ .modal-overlay{ align-items:center; } }
-  .modal-panel{
-    background:var(--surface); border:1px solid var(--border);
-    border-radius:20px 20px 0 0; width:100%; max-width:480px;
-    max-height:88vh; overflow-y:auto;
-    animation:slideUp .22s ease;
-  }
+  .modal-panel{ background:var(--surface); border:1px solid var(--border); border-radius:20px 20px 0 0; width:100%; max-width:480px; max-height:88vh; overflow-y:auto; animation:slideUp .22s ease; }
   @media(min-width:640px){ .modal-panel{ border-radius:20px; } }
-  @keyframes slideUp{ from{ transform:translateY(24px); opacity:0;} to{ transform:translateY(0); opacity:1;} }
+  @keyframes slideUp{ from{transform:translateY(24px);opacity:0;} to{transform:translateY(0);opacity:1;} }
 
   #reader{ width:100%; border-radius:16px; overflow:hidden; background:#000; }
   #reader video{ border-radius:16px; }
 
-  .toast{
-    background:var(--surface-2); border:1px solid var(--border);
-    border-radius:12px; padding:10px 14px; font-size:.85rem;
-    box-shadow:0 8px 24px rgba(0,0,0,.35);
-    animation:toastIn .2s ease;
-  }
-  @keyframes toastIn{ from{ transform:translateY(8px); opacity:0;} to{ transform:translateY(0); opacity:1;} }
+  .toast{ background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:10px 14px; font-size:.85rem; box-shadow:0 8px 24px rgba(0,0,0,.35); animation:toastIn .2s ease; max-width:340px; }
+  @keyframes toastIn{ from{transform:translateY(8px);opacity:0;} to{transform:translateY(0);opacity:1;} }
 
-  input[type=text], input[type=date], input[type=file], textarea, select{
+  input[type=text], input[type=date], input[type=password], input[type=file], textarea, select{
     background:var(--surface-2); border:1px solid var(--border); color:var(--text);
   }
   input::placeholder, textarea::placeholder{ color:var(--muted); }
@@ -168,26 +79,73 @@
   table.report-table{ border-collapse:collapse; width:100%; font-size:.82rem; }
   table.report-table th, table.report-table td{ border-bottom:1px solid var(--border); padding:8px 6px; text-align:left; }
   table.report-table th{ color:var(--muted); font-weight:600; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; }
+
+  .chip{ padding:6px 12px; border-radius:999px; font-size:.72rem; white-space:nowrap; border:1px solid var(--border); color:var(--muted); flex-shrink:0; }
+  .chip-active{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  .chip-ghost{ border-style:dashed; }
+  .chips-row{ display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
+  .chips-row::-webkit-scrollbar{ display:none; }
+
+  .seg{ display:flex; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .seg button{ flex:1; padding:8px 0; font-size:.75rem; font-weight:500; color:var(--muted); background:var(--surface-2); }
+  .seg button.seg-active{ background:var(--accent); color:#fff; }
+
+  #view-login{ position:fixed; inset:0; z-index:60; background:var(--bg); display:none; align-items:center; justify-content:center; padding:24px; }
+  #view-login.show{ display:flex; }
 </style>
 </head>
 <body class="min-h-screen pb-24">
 
+<!-- ============ ÉCRAN DE CONNEXION ============ -->
+<div id="view-login">
+  <div class="w-full max-w-sm">
+    <div class="flex flex-col items-center mb-8">
+      <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-3" style="background:var(--accent)">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"></path>
+        </svg>
+      </div>
+      <h1 class="font-display font-bold text-xl">Présence QR</h1>
+      <p class="text-xs" style="color:var(--muted)">Identifiez-vous pour démarrer une session</p>
+    </div>
+    <form id="login-form" onsubmit="handleLogin(event)" class="ticket p-5 space-y-3" style="--perf-top:9999px">
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Prénom</label>
+        <input id="login-prenom" type="text" required class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" placeholder="Komla David">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Nom</label>
+        <input id="login-nom" type="text" required class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" placeholder="HOUMALI">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Code PIN</label>
+        <input id="login-pin" type="password" inputmode="numeric" required class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="••••">
+      </div>
+      <p id="login-error" class="hidden text-xs" style="color:var(--danger)">Code PIN incorrect.</p>
+      <button type="submit" class="btn-primary w-full text-sm font-medium py-3 rounded-xl mt-2">Se connecter</button>
+    </form>
+  </div>
+</div>
+
+<div id="app-shell" class="hidden">
 <div class="max-w-md mx-auto min-h-screen relative">
 
   <!-- Barre supérieure -->
   <header class="px-5 pt-6 pb-4 flex items-center gap-3">
     <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:var(--accent)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-        <path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"></path>
+        <rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"></path>
       </svg>
     </div>
-    <div>
+    <div class="min-w-0 flex-1">
       <h1 class="font-display font-bold text-lg leading-tight">Présence QR</h1>
-      <p class="text-xs" style="color:var(--muted)">Émargement par scan, sans friction</p>
+      <p class="text-xs truncate" style="color:var(--muted)" id="operator-badge">—</p>
     </div>
+    <button onclick="handleLogout()" title="Changer d'opérateur" class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border" style="border-color:var(--border); color:var(--muted)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+    </button>
   </header>
 
   <!-- ============ VUE 1 : BASES DE DONNÉES ============ -->
@@ -200,7 +158,7 @@
     </div>
     <div id="bases-list" class="space-y-3"></div>
     <div id="bases-empty" class="hidden text-center py-14 px-4">
-      <p class="text-sm" style="color:var(--muted)">Aucune base pour l'instant.<br>Importez une liste d'apprenants ou de membres pour commencer.</p>
+      <p class="text-sm" style="color:var(--muted)">Aucune base pour l'instant.<br>Importez une liste (CSV, Excel ou texte) pour commencer.</p>
     </div>
   </main>
 
@@ -212,7 +170,8 @@
         <span class="text-lg leading-none">+</span> Nouvel événement
       </button>
     </div>
-    <div id="events-list" class="space-y-3"></div>
+    <div id="folder-chips" class="chips-row"></div>
+    <div id="events-list" class="space-y-5"></div>
     <div id="events-empty" class="hidden text-center py-14 px-4">
       <p class="text-sm" style="color:var(--muted)">Aucun événement créé.<br>Créez-en un à partir d'une base existante.</p>
     </div>
@@ -231,29 +190,15 @@
         <p class="font-display font-semibold text-sm truncate" id="scanner-event-name">—</p>
         <p class="text-xs font-mono" style="color:var(--muted)" id="scanner-event-meta">—</p>
         <div class="grid grid-cols-3 gap-2 mt-4 pt-2">
-          <div class="text-center">
-            <p class="text-xl font-display font-bold" style="color:var(--success)" id="count-present">0</p>
-            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Présents</p>
-          </div>
-          <div class="text-center">
-            <p class="text-xl font-display font-bold" style="color:var(--muted)" id="count-absent">0</p>
-            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Absents</p>
-          </div>
-          <div class="text-center">
-            <p class="text-xl font-display font-bold" id="count-total">0</p>
-            <p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Total</p>
-          </div>
+          <div class="text-center"><p class="text-xl font-display font-bold" style="color:var(--success)" id="count-present">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Présents</p></div>
+          <div class="text-center"><p class="text-xl font-display font-bold" style="color:var(--muted)" id="count-absent">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Absents</p></div>
+          <div class="text-center"><p class="text-xl font-display font-bold" id="count-total">0</p><p class="text-[10px] uppercase tracking-wide" style="color:var(--muted)">Total</p></div>
         </div>
       </div>
 
       <div class="relative rounded-2xl overflow-hidden border" style="border-color:var(--border)">
         <div id="reader"></div>
-        <div class="scan-stamp" id="scan-stamp">
-          <div class="stamp-inner">
-            <p class="stamp-title">—</p>
-            <p class="stamp-sub">—</p>
-          </div>
-        </div>
+        <div class="scan-stamp" id="scan-stamp"><div class="stamp-inner"><p class="stamp-title">—</p><p class="stamp-sub">—</p></div></div>
       </div>
 
       <button id="scanner-toggle-btn" onclick="toggleScanner()" class="w-full text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border); color:var(--text)">Démarrer la caméra</button>
@@ -305,7 +250,6 @@
           <table class="report-table"><thead><tr><th>ID</th><th>Nom</th><th>Prénom</th><th>Heure</th></tr></thead><tbody id="table-presents"></tbody></table>
         </div>
       </div>
-
       <div>
         <p class="text-sm font-medium mb-2" style="color:var(--danger)">Liste des absents</p>
         <div class="rounded-xl border overflow-x-auto" style="border-color:var(--border)">
@@ -313,16 +257,27 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2 pt-2">
+      <div>
+        <p class="text-xs uppercase tracking-wide mb-2" style="color:var(--muted)">Mode d'export</p>
+        <div class="seg">
+          <button onclick="setExportMode('combined')" id="seg-combined" class="seg-active">1 fichier combiné</button>
+          <button onclick="setExportMode('separate')" id="seg-separate">2 fichiers séparés</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
         <button onclick="exportCSV()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ CSV</button>
         <button onclick="exportXLSX()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ Excel</button>
         <button onclick="exportPDF()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ PDF</button>
         <button onclick="exportWord()" class="text-sm font-medium py-2.5 rounded-xl border" style="border-color:var(--border)">⬇ Word</button>
       </div>
 
-      <button onclick="exportToGoogleWorkspace()" id="gw-export-btn" class="w-full text-sm font-medium py-3 rounded-xl" style="background:var(--accent-2); color:#1a1a1a;">
-        Exporter vers Google Workspace
+      <button onclick="shareReport()" class="w-full text-sm font-medium py-3 rounded-xl border flex items-center justify-center gap-2" style="border-color:var(--border)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"></line><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"></line></svg>
+        Partager le rapport
       </button>
+
+      <button onclick="exportToGoogleWorkspace()" id="gw-export-btn" class="w-full text-sm font-medium py-3 rounded-xl" style="background:var(--accent-2); color:#1a1a1a;">Exporter vers Google Workspace</button>
       <button onclick="openWebhookSettings()" class="w-full text-xs text-center" style="color:var(--muted)">Configurer le webhook Google Apps Script</button>
     </div>
   </main>
@@ -333,27 +288,19 @@
 <nav class="fixed bottom-0 left-0 right-0 z-40" style="background:rgba(11,12,16,.92); backdrop-filter:blur(10px); border-top:1px solid var(--border)">
   <div class="max-w-md mx-auto grid grid-cols-4 px-2 py-2">
     <button onclick="switchTab('bases')" data-tab="bases" class="navbtn flex flex-col items-center gap-1 py-1.5">
-      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
-      </span>
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg></span>
       <span class="text-[10px] font-medium">Bases</span>
     </button>
     <button onclick="switchTab('events')" data-tab="events" class="navbtn flex flex-col items-center gap-1 py-1.5">
-      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
-      </span>
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg></span>
       <span class="text-[10px] font-medium">Événements</span>
     </button>
     <button onclick="switchTab('scanner')" data-tab="scanner" class="navbtn flex flex-col items-center gap-1 py-1.5">
-      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg>
-      </span>
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg></span>
       <span class="text-[10px] font-medium">Scanner</span>
     </button>
     <button onclick="switchTab('report')" data-tab="report" class="navbtn flex flex-col items-center gap-1 py-1.5">
-      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"></path><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 12h6M9 16h6M9 8h2"></path></svg>
-      </span>
+      <span class="navpill w-9 h-7 rounded-full flex items-center justify-center transition-colors"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"></path><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M9 12h6M9 16h6M9 8h2"></path></svg></span>
       <span class="text-[10px] font-medium">Rapport</span>
     </button>
   </div>
@@ -366,36 +313,56 @@
       <h3 class="font-display font-semibold text-base">Nouvelle base</h3>
       <button onclick="closeDbFormModal()" class="text-xl" style="color:var(--muted)">✕</button>
     </div>
-    <div class="space-y-4">
+    <form onsubmit="handleCreateDatabase(event)" class="space-y-4">
       <div>
         <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Nom de la base</label>
-        <input id="db-name-input" type="text" placeholder="Ex. Promo Agronomie 2026" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
+        <input id="db-name-input" type="text" required placeholder="Ex. Promo Agronomie 2026" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateDbForm()">
       </div>
       <div>
-        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Importer un fichier CSV</label>
-        <input id="db-csv-file" type="file" accept=".csv,.txt" onchange="handleCsvFileInput(event)" class="w-full mt-1 rounded-xl px-3 py-2 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium" style="color:var(--muted)">
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Importer un fichier (CSV, Excel ou texte)</label>
+        <input id="db-csv-file" type="file" accept=".csv,.txt,.xlsx,.xls" onchange="handleCsvFileInput(event, 'db-paste-textarea')" class="w-full mt-1 rounded-xl px-3 py-2 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium" style="color:var(--muted)">
       </div>
       <div class="text-center text-xs" style="color:var(--muted)">— ou collez le texte —</div>
       <div>
-        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Format : id_unique, nom, prenom</label>
-        <textarea id="db-paste-textarea" oninput="previewParticipants()" rows="5" placeholder="A001, Kodjo, Ama&#10;A002, Mensah, Kofi" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm font-mono"></textarea>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Colonnes détectées automatiquement (ID, Nom, Prénom)</label>
+        <textarea id="db-paste-textarea" oninput="previewParticipants()" rows="5" placeholder="id, nom, prenom&#10;MEMBRE-01, Kodjo, Ama&#10;MEMBRE-02, Mensah, Kofi" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm font-mono"></textarea>
       </div>
       <p class="text-xs" style="color:var(--muted)"><span id="db-preview-count">0</span> participant(s) détecté(s)</p>
-      <button onclick="createDatabase()" id="db-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer la base</button>
-    </div>
+      <button type="submit" id="db-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer la base</button>
+    </form>
   </div>
 </div>
 
-<!-- ============ MODAL : Visualiser une base ============ -->
+<!-- ============ MODAL : Visualiser / enrichir une base ============ -->
 <div class="modal-overlay" id="modal-db-view">
   <div class="modal-panel p-5">
     <div class="flex items-center justify-between mb-4">
       <h3 class="font-display font-semibold text-base" id="db-view-title">Base</h3>
       <button onclick="closeDbViewModal()" class="text-xl" style="color:var(--muted)">✕</button>
     </div>
-    <div class="rounded-xl border overflow-x-auto" style="border-color:var(--border)">
+
+    <div class="rounded-xl border overflow-x-auto mb-4" style="border-color:var(--border); max-height:220px; overflow-y:auto;">
       <table class="report-table"><thead><tr><th>ID</th><th>Nom</th><th>Prénom</th></tr></thead><tbody id="db-view-table"></tbody></table>
     </div>
+
+    <div class="ticket p-4 mb-3" style="--perf-top:9999px">
+      <p class="text-xs uppercase tracking-wide mb-2" style="color:var(--muted)">Ajouter un membre</p>
+      <form onsubmit="handleAddMember(event)" class="grid grid-cols-3 gap-2">
+        <input id="add-member-id" type="text" placeholder="ID" required class="rounded-lg px-2 py-2 text-xs font-mono">
+        <input id="add-member-nom" type="text" placeholder="Nom" class="rounded-lg px-2 py-2 text-xs">
+        <input id="add-member-prenom" type="text" placeholder="Prénom" class="rounded-lg px-2 py-2 text-xs">
+        <button type="submit" class="btn-primary col-span-3 text-xs font-medium py-2 rounded-lg mt-1">+ Ajouter</button>
+      </form>
+    </div>
+
+    <details class="ticket p-4" style="--perf-top:9999px">
+      <summary class="text-xs uppercase tracking-wide cursor-pointer" style="color:var(--muted)">Importer un complément (liste supplémentaire)</summary>
+      <div class="mt-3 space-y-2">
+        <input id="db-supplement-file" type="file" accept=".csv,.txt,.xlsx,.xls" onchange="handleCsvFileInput(event, 'db-supplement-textarea')" class="w-full rounded-xl px-3 py-2 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs" style="color:var(--muted)">
+        <textarea id="db-supplement-textarea" rows="4" placeholder="id, nom, prenom" class="w-full rounded-xl px-3 py-2.5 text-sm font-mono"></textarea>
+        <button onclick="handleImportSupplement()" class="btn-primary w-full text-xs font-medium py-2.5 rounded-xl">Fusionner avec la base</button>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -406,23 +373,29 @@
       <h3 class="font-display font-semibold text-base">Nouvel événement</h3>
       <button onclick="closeEventFormModal()" class="text-xl" style="color:var(--muted)">✕</button>
     </div>
-    <div class="space-y-4">
+    <form onsubmit="handleCreateEvent(event)" class="space-y-4">
       <div>
         <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Nom de l'événement</label>
-        <input id="event-name-input" type="text" placeholder="Ex. Assemblée générale" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
+        <input id="event-name-input" type="text" required placeholder="Ex. Assemblée générale" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
       </div>
       <div>
         <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Date</label>
-        <input id="event-date-input" type="date" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
+        <input id="event-date-input" type="date" required class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm" oninput="validateEventForm()">
+      </div>
+      <div>
+        <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Dossier</label>
+        <select id="event-folder-select" onchange="handleFolderSelectChange()" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
+          <option value="">— Sans dossier —</option>
+        </select>
       </div>
       <div>
         <label class="text-xs uppercase tracking-wide" style="color:var(--muted)">Base de données <span style="color:var(--danger)">*</span></label>
-        <select id="event-db-select" onchange="validateEventForm()" class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
+        <select id="event-db-select" onchange="validateEventForm()" required class="w-full mt-1 rounded-xl px-3 py-2.5 text-sm">
           <option value="">Sélectionner une base…</option>
         </select>
       </div>
-      <button onclick="createEvent()" id="event-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer l'événement</button>
-    </div>
+      <button type="submit" id="event-create-btn" disabled class="btn-primary w-full text-sm font-medium py-3 rounded-xl">Créer l'événement</button>
+    </form>
   </div>
 </div>
 
@@ -444,44 +417,46 @@
   </div>
 </div>
 
-<!-- Conteneur des notifications -->
 <div id="toast-container" class="fixed bottom-24 left-0 right-0 z-50 flex flex-col items-center gap-2 px-5 pointer-events-none"></div>
+</div><!-- /app-shell -->
 
 <script>
 /* =========================================================
    CONFIGURATION
    ========================================================= */
+const ADMIN_PIN = "1234";
 const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzm5axW7-RIlx9dTlj_S8MtUtJYIexDd3GqMNlry6_BSXM3nAwFXDm596goeoferLQy/exec"; // URL du Web App Google Apps Script
 
 const STORAGE_KEYS = {
-  databases: 'attendance_pwa_databases',
-  events: 'attendance_pwa_events',
-  activeEvent: 'attendance_pwa_active_event',
-  webhook: 'attendance_pwa_webhook_override'
+  databases: 'qr2_databases',
+  folders: 'qr2_folders',
+  events: 'qr2_events',
+  activeEvent: 'qr2_active_event',
+  webhook: 'qr2_webhook_override',
+  operator: 'qr2_operator' // sessionStorage : valable pour la session en cours
 };
 
 /* =========================================================
-   UTILITAIRES
+   UTILITAIRES GÉNÉRAUX
    ========================================================= */
-function uid(){
-  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-  return 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
-}
-function nowTime(){
-  const d = new Date();
-  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2,'0')).join(':');
-}
+function uid(){ if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); return 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2); }
+function nowTime(){ const d = new Date(); return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2,'0')).join(':'); }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function loadDatabases(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEYS.databases)) || []; }catch(e){ return []; } }
 function saveDatabases(arr){ localStorage.setItem(STORAGE_KEYS.databases, JSON.stringify(arr)); }
+function loadFolders(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEYS.folders)) || []; }catch(e){ return []; } }
+function saveFolders(arr){ localStorage.setItem(STORAGE_KEYS.folders, JSON.stringify(arr)); }
 function loadEvents(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEYS.events)) || []; }catch(e){ return []; } }
 function saveEvents(arr){ localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(arr)); }
 function getActiveEventId(){ return localStorage.getItem(STORAGE_KEYS.activeEvent) || null; }
 function setActiveEventId(id){ if(id) localStorage.setItem(STORAGE_KEYS.activeEvent, id); else localStorage.removeItem(STORAGE_KEYS.activeEvent); }
 function getWebhookUrl(){ return localStorage.getItem(STORAGE_KEYS.webhook) || WEBHOOK_URL || ""; }
 function setWebhookUrl(url){ if(url) localStorage.setItem(STORAGE_KEYS.webhook, url); else localStorage.removeItem(STORAGE_KEYS.webhook); }
+function getOperator(){ try{ return JSON.parse(sessionStorage.getItem(STORAGE_KEYS.operator)); }catch(e){ return null; } }
+function setOperator(op){ sessionStorage.setItem(STORAGE_KEYS.operator, JSON.stringify(op)); }
+function clearOperator(){ sessionStorage.removeItem(STORAGE_KEYS.operator); }
 
 function toast(message, type='info'){
   const container = document.getElementById('toast-container');
@@ -491,7 +466,7 @@ function toast(message, type='info'){
   el.style.borderLeft = `3px solid ${colors[type] || colors.info}`;
   el.textContent = message;
   container.appendChild(el);
-  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity .25s'; setTimeout(()=>el.remove(), 250); }, 2600);
+  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity .25s'; setTimeout(()=>el.remove(), 250); }, 2800);
 }
 
 function downloadBlob(blob, filename){
@@ -501,25 +476,58 @@ function downloadBlob(blob, filename){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
-function fileBaseName(event){
+function fileBaseName(event, suffix){
   const safe = (event.nom || 'evenement').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_');
-  return `${safe}_${event.date || todayISO()}`;
+  return `${safe}_${event.date || todayISO()}${suffix ? '_' + suffix : ''}`;
 }
 
 /* =========================================================
-   SON (bips) via WebAudio — aucun fichier externe requis
+   AUTHENTIFICATION & TRAÇABILITÉ DE L'OPÉRATEUR
+   ========================================================= */
+function handleLogin(evt){
+  evt.preventDefault();
+  const prenom = document.getElementById('login-prenom').value.trim();
+  const nom = document.getElementById('login-nom').value.trim();
+  const pin = document.getElementById('login-pin').value.trim();
+  const errorEl = document.getElementById('login-error');
+  if(pin !== ADMIN_PIN){
+    errorEl.classList.remove('hidden');
+    return;
+  }
+  errorEl.classList.add('hidden');
+  setOperator({ prenom, nom });
+  enterApp();
+}
+function handleLogout(){
+  if(!confirm("Changer d'opérateur ? Vous devrez ressaisir le code PIN.")) return;
+  stopScanner();
+  clearOperator();
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('view-login').classList.add('show');
+  document.getElementById('login-form').reset();
+}
+function enterApp(){
+  const op = getOperator();
+  document.getElementById('operator-badge').textContent = op ? `👤 ${op.prenom} ${op.nom}` : '—';
+  document.getElementById('view-login').classList.remove('show');
+  document.getElementById('app-shell').classList.remove('hidden');
+  renderBases(); renderFolderChips(); renderEvents();
+  const activeId = getActiveEventId();
+  const hasActive = loadEvents().some(e => e.id === activeId);
+  if(loadDatabases().length === 0) switchTab('bases');
+  else if(hasActive) switchTab('scanner');
+  else switchTab('events');
+}
+
+/* =========================================================
+   SON (bips) via WebAudio
    ========================================================= */
 let audioCtx = null;
-function getAudioCtx(){
-  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  return audioCtx;
-}
+function getAudioCtx(){ if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
 function playTone(ctx, freq, delay, dur, wave){
   const t0 = ctx.currentTime + delay;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = wave || 'sine';
-  osc.frequency.value = freq;
+  const osc = ctx.createOscillator(); const gain = ctx.createGain();
+  osc.type = wave || 'sine'; osc.frequency.value = freq;
   gain.gain.setValueAtTime(0.0001, t0);
   gain.gain.exponentialRampToValueAtTime(0.32, t0 + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -533,11 +541,11 @@ function beep(type){
     if(type === 'success') playTone(ctx, 1046, 0, 0.09, 'sine');
     else if(type === 'warning'){ playTone(ctx, 659, 0, 0.08, 'triangle'); playTone(ctx, 659, 0.14, 0.08, 'triangle'); }
     else if(type === 'error') playTone(ctx, 200, 0, 0.28, 'sawtooth');
-  }catch(e){ /* audio indisponible, on ignore */ }
+  }catch(e){ /* audio indisponible */ }
 }
 
 /* =========================================================
-   NAVIGATION ENTRE ONGLETS
+   NAVIGATION
    ========================================================= */
 let currentTab = 'bases';
 function switchTab(tab){
@@ -545,18 +553,84 @@ function switchTab(tab){
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-' + tab).classList.add('active');
   document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-
   if(tab !== 'scanner') stopScanner();
-
   if(tab === 'bases') renderBases();
-  if(tab === 'events') renderEvents();
-  if(tab === 'scanner'){
-    renderScannerView();
-  }
-  if(tab === 'report'){
-    renderReportEventSelect();
-  }
+  if(tab === 'events'){ renderFolderChips(); renderEvents(); }
+  if(tab === 'scanner') renderScannerView();
+  if(tab === 'report') renderReportEventSelect();
   window.scrollTo({ top:0, behavior:'instant' });
+}
+
+/* =========================================================
+   IMPORT INTELLIGENT (CSV / Excel / texte, auto-détection de colonnes)
+   ========================================================= */
+const ID_KEYWORDS = ['id','identifiant','code','matricule','numero','num','n°','ref','reference','id_unique'];
+const NOM_KEYWORDS = ['nom','name','lastname','nomdefamille'];
+const PRENOM_KEYWORDS = ['prenom','firstname','prénom'];
+
+function normHeader(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,'').trim(); }
+function splitLine(l){ return l.split(/[,;\t]/).map(c => c.trim().replace(/^["']|["']$/g,'')); }
+
+function parseParticipantsSmart(text){
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  if(lines.length === 0) return [];
+  const firstCols = splitLine(lines[0]);
+  const normed = firstCols.map(normHeader);
+
+  let idIdx = -1, nomIdx = -1, prenomIdx = -1, hasHeader = false;
+  normed.forEach((h, i) => {
+    if(idIdx === -1 && ID_KEYWORDS.some(k => h === k || h.includes(k))){ idIdx = i; hasHeader = true; }
+    else if(nomIdx === -1 && NOM_KEYWORDS.some(k => h === k || h.includes(k))){ nomIdx = i; hasHeader = true; }
+    else if(prenomIdx === -1 && PRENOM_KEYWORDS.some(k => h === k || h.includes(k))){ prenomIdx = i; hasHeader = true; }
+  });
+
+  let start = 0;
+  if(hasHeader){
+    start = 1;
+    if(idIdx === -1) idIdx = [0,1,2].find(i => i !== nomIdx && i !== prenomIdx) ?? 0;
+    if(nomIdx === -1) nomIdx = [0,1,2].find(i => i !== idIdx && i !== prenomIdx);
+    if(prenomIdx === -1) prenomIdx = [0,1,2].find(i => i !== idIdx && i !== nomIdx);
+  }else{
+    idIdx = 0; nomIdx = 1; prenomIdx = 2;
+  }
+
+  const seen = new Set();
+  const participants = [];
+  for(let i = start; i < lines.length; i++){
+    const cols = splitLine(lines[i]);
+    const id = cols[idIdx];
+    if(!id || seen.has(id)) continue;
+    seen.add(id);
+    participants.push({ id, nom: cols[nomIdx] || '', prenom: (prenomIdx != null ? cols[prenomIdx] : '') || '' });
+  }
+  return participants;
+}
+
+function handleCsvFileInput(evt, targetTextareaId){
+  const file = evt.target.files[0];
+  if(!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if(ext === 'xlsx' || ext === 'xls'){
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const wb = XLSX.read(reader.result, { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const csv = XLSX.utils.sheet_to_csv(firstSheet);
+        document.getElementById(targetTextareaId).value = csv;
+        if(targetTextareaId === 'db-paste-textarea') previewParticipants();
+        toast('Fichier Excel importé.', 'success');
+      }catch(err){ toast('Impossible de lire ce fichier Excel.', 'error'); }
+    };
+    reader.readAsArrayBuffer(file);
+  }else{
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById(targetTextareaId).value = reader.result;
+      if(targetTextareaId === 'db-paste-textarea') previewParticipants();
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
 }
 
 /* =========================================================
@@ -564,49 +638,16 @@ function switchTab(tab){
    ========================================================= */
 let pendingParticipants = [];
 
-function parseParticipantsText(text){
-  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-  if(lines.length === 0) return [];
-  let start = 0;
-  const firstCols = lines[0].split(',').map(c => c.trim().toLowerCase());
-  if(firstCols.includes('id') || firstCols.includes('id_unique') || firstCols.includes('nom')) start = 1;
-  const seen = new Set();
-  const participants = [];
-  for(let i = start; i < lines.length; i++){
-    const cols = lines[i].split(',').map(c => c.trim());
-    const id = cols[0];
-    if(!id || seen.has(id)) continue;
-    seen.add(id);
-    participants.push({ id, nom: cols[1] || '', prenom: cols[2] || '' });
-  }
-  return participants;
-}
-
 function previewParticipants(){
   const text = document.getElementById('db-paste-textarea').value;
-  pendingParticipants = parseParticipantsText(text);
+  pendingParticipants = parseParticipantsSmart(text);
   document.getElementById('db-preview-count').textContent = pendingParticipants.length;
   validateDbForm();
 }
-
-function handleCsvFileInput(evt){
-  const file = evt.target.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    document.getElementById('db-paste-textarea').value = reader.result;
-    previewParticipants();
-  };
-  reader.readAsText(file, 'UTF-8');
-}
-
 function validateDbForm(){
   const name = document.getElementById('db-name-input').value.trim();
   document.getElementById('db-create-btn').disabled = !(name && pendingParticipants.length > 0);
 }
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('db-name-input').addEventListener('input', validateDbForm);
-});
 
 function openDbFormModal(){
   document.getElementById('db-name-input').value = '';
@@ -619,7 +660,8 @@ function openDbFormModal(){
 }
 function closeDbFormModal(){ document.getElementById('modal-db-form').classList.remove('show'); }
 
-function createDatabase(){
+function handleCreateDatabase(evt){
+  evt.preventDefault();
   const name = document.getElementById('db-name-input').value.trim();
   if(!name || pendingParticipants.length === 0) return;
   const databases = loadDatabases();
@@ -644,7 +686,7 @@ function renderBases(){
       <div class="flex items-center justify-between mt-4 pt-1">
         <span class="text-xs font-mono px-2 py-1 rounded-lg" style="background:var(--surface-2); color:var(--muted)">${db.participants.length} inscrit(s)</span>
         <div class="flex gap-3">
-          <button onclick="viewDatabase('${db.id}')" class="text-xs font-medium" style="color:var(--accent)">Voir</button>
+          <button onclick="viewDatabase('${db.id}')" class="text-xs font-medium" style="color:var(--accent)">Voir / Ajouter</button>
           <button onclick="deleteDatabase('${db.id}')" class="text-xs font-medium" style="color:var(--danger)">Supprimer</button>
         </div>
       </div>
@@ -652,16 +694,74 @@ function renderBases(){
   `).join('');
 }
 
+let currentDbViewId = null;
 function viewDatabase(id){
+  currentDbViewId = id;
   const db = loadDatabases().find(d => d.id === id);
   if(!db) return;
   document.getElementById('db-view-title').textContent = db.name;
+  renderDbViewTable(db);
+  document.getElementById('add-member-id').value = '';
+  document.getElementById('add-member-nom').value = '';
+  document.getElementById('add-member-prenom').value = '';
+  document.getElementById('db-supplement-textarea').value = '';
+  document.getElementById('db-supplement-file').value = '';
+  document.getElementById('modal-db-view').classList.add('show');
+}
+function renderDbViewTable(db){
   document.getElementById('db-view-table').innerHTML = db.participants.map(p => `
     <tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>
   `).join('');
-  document.getElementById('modal-db-view').classList.add('show');
 }
-function closeDbViewModal(){ document.getElementById('modal-db-view').classList.remove('show'); }
+function closeDbViewModal(){ document.getElementById('modal-db-view').classList.remove('show'); currentDbViewId = null; }
+
+function handleAddMember(evt){
+  evt.preventDefault();
+  if(!currentDbViewId) return;
+  const id = document.getElementById('add-member-id').value.trim();
+  const nom = document.getElementById('add-member-nom').value.trim();
+  const prenom = document.getElementById('add-member-prenom').value.trim();
+  if(!id) return;
+  const databases = loadDatabases();
+  const db = databases.find(d => d.id === currentDbViewId);
+  if(!db) return;
+  if(db.participants.some(p => p.id === id)){
+    toast(`L'ID "${id}" existe déjà dans cette base.`, 'warning');
+    return;
+  }
+  db.participants.push({ id, nom, prenom });
+  saveDatabases(databases);
+  renderDbViewTable(db);
+  renderBases();
+  document.getElementById('add-member-id').value = '';
+  document.getElementById('add-member-nom').value = '';
+  document.getElementById('add-member-prenom').value = '';
+  toast('Membre ajouté.', 'success');
+}
+
+function handleImportSupplement(){
+  if(!currentDbViewId) return;
+  const text = document.getElementById('db-supplement-textarea').value;
+  const incoming = parseParticipantsSmart(text);
+  if(incoming.length === 0){ toast('Aucun participant détecté dans le complément.', 'warning'); return; }
+  const databases = loadDatabases();
+  const db = databases.find(d => d.id === currentDbViewId);
+  if(!db) return;
+  const existingIds = new Set(db.participants.map(p => p.id));
+  let added = 0, skipped = 0;
+  incoming.forEach(p => {
+    if(existingIds.has(p.id)){ skipped++; return; }
+    existingIds.add(p.id);
+    db.participants.push(p);
+    added++;
+  });
+  saveDatabases(databases);
+  renderDbViewTable(db);
+  renderBases();
+  document.getElementById('db-supplement-textarea').value = '';
+  document.getElementById('db-supplement-file').value = '';
+  toast(`${added} membre(s) ajouté(s), ${skipped} doublon(s) ignoré(s).`, 'success');
+}
 
 function deleteDatabase(id){
   const db = loadDatabases().find(d => d.id === id);
@@ -673,23 +773,76 @@ function deleteDatabase(id){
 }
 
 /* =========================================================
-   2. ÉVÉNEMENTS
+   2. DOSSIERS
+   ========================================================= */
+let currentFolderFilter = 'all';
+
+function renderFolderChips(){
+  const folders = loadFolders();
+  const wrap = document.getElementById('folder-chips');
+  wrap.innerHTML = `
+    <button onclick="setFolderFilter('all')" class="chip ${currentFolderFilter==='all' ? 'chip-active' : ''}">Tous</button>
+    ${folders.map(f => `<button onclick="setFolderFilter('${f.id}')" class="chip ${currentFolderFilter===f.id ? 'chip-active' : ''}">${esc(f.name)}</button>`).join('')}
+    <button onclick="quickAddFolder()" class="chip chip-ghost">+ Dossier</button>
+  `;
+}
+function setFolderFilter(id){ currentFolderFilter = id; renderFolderChips(); renderEvents(); }
+function quickAddFolder(){
+  const name = prompt('Nom du nouveau dossier :');
+  if(!name || !name.trim()) return;
+  const folders = loadFolders();
+  const folder = { id: uid(), name: name.trim(), createdAt: Date.now() };
+  folders.push(folder);
+  saveFolders(folders);
+  currentFolderFilter = folder.id;
+  renderFolderChips(); renderEvents();
+  toast(`Dossier "${folder.name}" créé.`, 'success');
+}
+
+/* =========================================================
+   3. ÉVÉNEMENTS
    ========================================================= */
 function openEventFormModal(){
+  const databases = loadDatabases();
+  if(databases.length === 0){ toast('Créez d\'abord une base de données.', 'warning'); return; }
+
   document.getElementById('event-name-input').value = '';
   document.getElementById('event-date-input').value = todayISO();
-  const select = document.getElementById('event-db-select');
-  const databases = loadDatabases();
-  select.innerHTML = '<option value="">Sélectionner une base…</option>' +
+
+  const folderSelect = document.getElementById('event-folder-select');
+  const folders = loadFolders();
+  folderSelect.innerHTML = '<option value="">— Sans dossier —</option>' +
+    folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('') +
+    '<option value="__new__">+ Créer un nouveau dossier…</option>';
+
+  const dbSelect = document.getElementById('event-db-select');
+  dbSelect.innerHTML = '<option value="">Sélectionner une base…</option>' +
     databases.map(db => `<option value="${db.id}">${esc(db.name)} (${db.participants.length})</option>`).join('');
+
   document.getElementById('event-create-btn').disabled = true;
-  if(databases.length === 0){
-    toast('Créez d\'abord une base de données.', 'warning');
-    return;
-  }
   document.getElementById('modal-event-form').classList.add('show');
 }
 function closeEventFormModal(){ document.getElementById('modal-event-form').classList.remove('show'); }
+
+function handleFolderSelectChange(){
+  const select = document.getElementById('event-folder-select');
+  if(select.value === '__new__'){
+    const name = prompt('Nom du nouveau dossier :');
+    if(name && name.trim()){
+      const folders = loadFolders();
+      const folder = { id: uid(), name: name.trim(), createdAt: Date.now() };
+      folders.push(folder);
+      saveFolders(folders);
+      const opt = document.createElement('option');
+      opt.value = folder.id; opt.textContent = folder.name;
+      select.insertBefore(opt, select.lastElementChild);
+      select.value = folder.id;
+    }else{
+      select.value = '';
+    }
+  }
+  validateEventForm();
+}
 
 function validateEventForm(){
   const name = document.getElementById('event-name-input').value.trim();
@@ -698,40 +851,51 @@ function validateEventForm(){
   document.getElementById('event-create-btn').disabled = !(name && date && dbId);
 }
 
-function createEvent(){
+function handleCreateEvent(evt){
+  evt.preventDefault();
   const name = document.getElementById('event-name-input').value.trim();
   const date = document.getElementById('event-date-input').value;
   const dbId = document.getElementById('event-db-select').value;
+  const folderId = document.getElementById('event-folder-select').value;
   if(!name || !date || !dbId) return;
+
   const db = loadDatabases().find(d => d.id === dbId);
   if(!db) return;
+  const folder = folderId ? loadFolders().find(f => f.id === folderId) : null;
+
   const newEvent = {
     id: uid(),
     nom: name,
     date,
+    folderId: folder ? folder.id : null,
+    folderName: folder ? folder.name : null,
     dbId: db.id,
     dbName: db.name,
     createdAt: Date.now(),
     participants: db.participants.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom, status: 'Absent', scanTime: null }))
   };
+
   const events = loadEvents();
   events.push(newEvent);
   saveEvents(events);
   setActiveEventId(newEvent.id);
   closeEventFormModal();
+  renderFolderChips();
   renderEvents();
   toast(`Événement "${name}" créé — prêt à scanner.`, 'success');
   switchTab('scanner');
 }
 
 function renderEvents(){
-  const events = loadEvents().slice().reverse();
+  const all = loadEvents();
   const activeId = getActiveEventId();
   const list = document.getElementById('events-list');
   const empty = document.getElementById('events-empty');
-  if(events.length === 0){ list.innerHTML = ''; empty.classList.remove('hidden'); return; }
+
+  if(all.length === 0){ list.innerHTML = ''; empty.classList.remove('hidden'); return; }
   empty.classList.add('hidden');
-  list.innerHTML = events.map(ev => {
+
+  const cardHtml = ev => {
     const present = ev.participants.filter(p => p.status === 'Présent').length;
     const isActive = ev.id === activeId;
     return `
@@ -753,7 +917,30 @@ function renderEvents(){
         </div>
       </div>
     </div>`;
-  }).join('');
+  };
+
+  if(currentFolderFilter !== 'all'){
+    const filtered = all.filter(e => e.folderId === currentFolderFilter).slice().reverse();
+    list.innerHTML = filtered.length ? filtered.map(cardHtml).join('') :
+      `<p class="text-sm text-center py-10" style="color:var(--muted)">Aucun événement dans ce dossier.</p>`;
+    return;
+  }
+
+  const folders = loadFolders();
+  const groups = [];
+  folders.forEach(f => {
+    const evs = all.filter(e => e.folderId === f.id).slice().reverse();
+    if(evs.length) groups.push({ label: f.name, events: evs });
+  });
+  const sansDossier = all.filter(e => !e.folderId).slice().reverse();
+  if(sansDossier.length) groups.push({ label: 'Sans dossier', events: sansDossier });
+
+  list.innerHTML = groups.map(g => `
+    <div>
+      <p class="text-xs uppercase tracking-wide font-medium mb-2" style="color:var(--muted)">${esc(g.label)}</p>
+      <div class="space-y-3">${g.events.map(cardHtml).join('')}</div>
+    </div>
+  `).join('');
 }
 
 function activateEvent(id){
@@ -762,7 +949,6 @@ function activateEvent(id){
   toast('Événement activé.', 'success');
   switchTab('scanner');
 }
-
 function goToReport(id){
   switchTab('report');
   setTimeout(() => {
@@ -770,19 +956,19 @@ function goToReport(id){
     loadReportForEvent(id);
   }, 0);
 }
-
 function deleteEvent(id){
   const ev = loadEvents().find(e => e.id === id);
   if(!ev) return;
   if(!confirm(`Supprimer l'événement "${ev.nom}" ? Les données de présence seront perdues.`)) return;
   saveEvents(loadEvents().filter(e => e.id !== id));
   if(getActiveEventId() === id) setActiveEventId(null);
+  renderFolderChips();
   renderEvents();
   toast('Événement supprimé.', 'info');
 }
 
 /* =========================================================
-   3. SCANNER
+   4. SCANNER
    ========================================================= */
 let html5QrCode = null;
 let scannerRunning = false;
@@ -794,20 +980,14 @@ function renderScannerView(){
   const event = loadEvents().find(e => e.id === activeId);
   const noEvent = document.getElementById('scanner-noevent');
   const content = document.getElementById('scanner-content');
-  if(!event){
-    noEvent.classList.remove('hidden');
-    content.classList.add('hidden');
-    return;
-  }
-  noEvent.classList.add('hidden');
-  content.classList.remove('hidden');
+  if(!event){ noEvent.classList.remove('hidden'); content.classList.add('hidden'); return; }
+  noEvent.classList.add('hidden'); content.classList.remove('hidden');
   document.getElementById('scanner-event-name').textContent = event.nom;
-  document.getElementById('scanner-event-meta').textContent = `${event.date} • ${event.dbName}`;
+  document.getElementById('scanner-event-meta').textContent = `${event.date} • ${event.dbName}${event.folderName ? ' • ' + event.folderName : ''}`;
   updateScannerCounters(event);
   renderRecentScans();
   startScanner();
 }
-
 function updateScannerCounters(event){
   const present = event.participants.filter(p => p.status === 'Présent').length;
   const total = event.participants.length;
@@ -815,11 +995,7 @@ function updateScannerCounters(event){
   document.getElementById('count-absent').textContent = total - present;
   document.getElementById('count-total').textContent = total;
 }
-
-async function toggleScanner(){
-  if(scannerRunning) await stopScanner();
-  else await startScanner();
-}
+async function toggleScanner(){ if(scannerRunning) await stopScanner(); else await startScanner(); }
 
 async function startScanner(){
   if(scannerRunning) return;
@@ -840,7 +1016,7 @@ async function startScanner(){
         try{ html5QrCode.pause(true); }catch(e){}
         setTimeout(() => { try{ html5QrCode.resume(); }catch(e){} scanPaused = false; }, 1300);
       },
-      () => { /* erreurs de décodage image par image — ignorées */ }
+      () => {}
     );
     scannerRunning = true;
     document.getElementById('scanner-toggle-btn').textContent = 'Arrêter la caméra';
@@ -850,7 +1026,6 @@ async function startScanner(){
     toast('Caméra inaccessible. Utilisez la saisie manuelle ci-dessous.', 'error');
   }
 }
-
 async function stopScanner(){
   if(!scannerRunning || !html5QrCode) return;
   try{ await html5QrCode.stop(); html5QrCode.clear(); }catch(e){}
@@ -858,16 +1033,13 @@ async function stopScanner(){
   const btn = document.getElementById('scanner-toggle-btn');
   if(btn) btn.textContent = 'Démarrer la caméra';
 }
-
 function handleManualEntry(){
   const input = document.getElementById('manual-id-input');
   const val = input.value.trim();
   if(!val) return;
   processScan(val);
-  input.value = '';
-  input.focus();
+  input.value = ''; input.focus();
 }
-
 function processScan(rawId){
   const id = String(rawId).trim();
   if(!id) return;
@@ -878,45 +1050,37 @@ function processScan(rawId){
   const p = event.participants.find(pp => pp.id === id);
 
   if(!p){
-    showScanFeedback('error', { id });
-    beep('error');
+    showScanFeedback('error', { id }); beep('error');
     pushRecentScan('error', `Code inconnu : ${id}`);
     return;
   }
   if(p.status === 'Présent'){
-    showScanFeedback('warning', p);
-    beep('warning');
+    showScanFeedback('warning', p); beep('warning');
     pushRecentScan('warning', `${p.prenom} ${p.nom} — déjà scanné à ${p.scanTime}`);
     return;
   }
   p.status = 'Présent';
   p.scanTime = nowTime();
   saveEvents(events);
-  showScanFeedback('success', p);
-  beep('success');
+  showScanFeedback('success', p); beep('success');
   pushRecentScan('success', `${p.prenom} ${p.nom} — ${p.scanTime}`);
   updateScannerCounters(event);
 }
-
 function showScanFeedback(type, data){
   const el = document.getElementById('scan-stamp');
   const titles = { success: 'PRÉSENT', warning: 'DÉJÀ SCANNÉ', error: 'INCONNU' };
-  const sub = type === 'error'
-    ? `Code : ${data.id}`
-    : `${data.prenom} ${data.nom} • ${data.scanTime || ''}`;
+  const sub = type === 'error' ? `Code : ${data.id}` : `${data.prenom} ${data.nom} • ${data.scanTime || ''}`;
   el.querySelector('.stamp-title').textContent = titles[type];
   el.querySelector('.stamp-sub').textContent = sub;
   el.className = 'scan-stamp show stamp-' + type;
   clearTimeout(window.__stampTimer);
   window.__stampTimer = setTimeout(() => { el.classList.remove('show'); }, 1300);
 }
-
 function pushRecentScan(type, label){
-  recentScans.unshift({ type, label, time: nowTime() });
+  recentScans.unshift({ type, label });
   recentScans = recentScans.slice(0, 6);
   renderRecentScans();
 }
-
 function renderRecentScans(){
   const container = document.getElementById('recent-scans');
   if(!container) return;
@@ -934,19 +1098,21 @@ function renderRecentScans(){
 }
 
 /* =========================================================
-   4. RAPPORT & EXPORTS
+   5. RAPPORT, EXPORTS & PARTAGE
    ========================================================= */
+let exportMode = 'combined'; // 'combined' | 'separate'
+function setExportMode(mode){
+  exportMode = mode;
+  document.getElementById('seg-combined').classList.toggle('seg-active', mode === 'combined');
+  document.getElementById('seg-separate').classList.toggle('seg-active', mode === 'separate');
+}
+
 function renderReportEventSelect(){
   const events = loadEvents().slice().reverse();
   const select = document.getElementById('report-event-select');
   const empty = document.getElementById('report-empty');
   const content = document.getElementById('report-content');
-  if(events.length === 0){
-    select.innerHTML = '';
-    empty.classList.remove('hidden');
-    content.classList.add('hidden');
-    return;
-  }
+  if(events.length === 0){ select.innerHTML = ''; empty.classList.remove('hidden'); content.classList.add('hidden'); return; }
   empty.classList.add('hidden');
   select.innerHTML = events.map(ev => `<option value="${ev.id}">${esc(ev.nom)} — ${esc(ev.date)}</option>`).join('');
   const activeId = getActiveEventId();
@@ -954,220 +1120,234 @@ function renderReportEventSelect(){
   select.value = preselect;
   loadReportForEvent(preselect);
 }
-
 function getSelectedReportEvent(){
   const id = document.getElementById('report-event-select').value;
   return loadEvents().find(e => e.id === id) || null;
 }
-
 function loadReportForEvent(id){
   const event = loadEvents().find(e => e.id === id);
   const content = document.getElementById('report-content');
   if(!event){ content.classList.add('hidden'); return; }
   content.classList.remove('hidden');
-
   const presents = event.participants.filter(p => p.status === 'Présent');
   const absents = event.participants.filter(p => p.status === 'Absent');
-
   document.getElementById('report-event-name').textContent = event.nom;
-  document.getElementById('report-event-meta').textContent = `${event.date} • ${event.dbName}`;
+  document.getElementById('report-event-meta').textContent = `${event.date} • ${event.dbName}${event.folderName ? ' • ' + event.folderName : ''}`;
   document.getElementById('report-count-present').textContent = presents.length;
   document.getElementById('report-count-absent').textContent = absents.length;
   document.getElementById('report-count-total').textContent = event.participants.length;
-
   document.getElementById('table-presents').innerHTML = presents.length
     ? presents.map(p => `<tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td><td class="font-mono">${esc(p.scanTime)}</td></tr>`).join('')
     : `<tr><td colspan="4" class="text-center py-4" style="color:var(--muted)">Aucun présent pour l'instant.</td></tr>`;
-
   document.getElementById('table-absents').innerHTML = absents.length
     ? absents.map(p => `<tr><td class="font-mono">${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>`).join('')
     : `<tr><td colspan="3" class="text-center py-4" style="color:var(--muted)">Tout le monde est présent 🎉</td></tr>`;
 }
 
-function csvEscape(v){
-  v = String(v ?? '');
-  if(/[",;\n]/.test(v)) return '"' + v.replace(/"/g,'""') + '"';
-  return v;
-}
+function csvEscape(v){ v = String(v ?? ''); if(/[",;\n]/.test(v)) return '"' + v.replace(/"/g,'""') + '"'; return v; }
+function buildCsv(rows){ return rows.map(r => r.map(csvEscape).join(',')).join('\r\n'); }
+function csvBlob(csv){ return new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }); }
 
+/* ---------- CSV ---------- */
 function exportCSV(){
   const event = getSelectedReportEvent(); if(!event) return;
-  const rows = [['ID','Nom','Prénom','Statut','Heure de scan']];
-  event.participants.forEach(p => rows.push([p.id, p.nom, p.prenom, p.status, p.scanTime || '']));
-  const csv = rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
-  downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }), fileBaseName(event) + '.csv');
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+
+  if(exportMode === 'combined'){
+    const rows = [['ID','Nom','Prénom','Statut','Heure de scan']];
+    event.participants.forEach(p => rows.push([p.id, p.nom, p.prenom, p.status, p.scanTime || '']));
+    downloadBlob(csvBlob(buildCsv(rows)), fileBaseName(event) + '.csv');
+  }else{
+    const rowsP = [['ID','Nom','Prénom','Heure de scan'], ...presents.map(p => [p.id,p.nom,p.prenom,p.scanTime||''])];
+    const rowsA = [['ID','Nom','Prénom'], ...absents.map(p => [p.id,p.nom,p.prenom])];
+    downloadBlob(csvBlob(buildCsv(rowsP)), fileBaseName(event,'Presents') + '.csv');
+    setTimeout(() => downloadBlob(csvBlob(buildCsv(rowsA)), fileBaseName(event,'Absents') + '.csv'), 400);
+  }
   toast('Export CSV téléchargé.', 'success');
 }
 
+/* ---------- XLSX ---------- */
 function exportXLSX(){
   const event = getSelectedReportEvent(); if(!event) return;
   const presents = event.participants.filter(p => p.status === 'Présent').map(p => ({ ID:p.id, Nom:p.nom, Prénom:p.prenom, 'Heure de scan':p.scanTime }));
   const absents = event.participants.filter(p => p.status === 'Absent').map(p => ({ ID:p.id, Nom:p.nom, Prénom:p.prenom }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presents.length ? presents : [{ID:'',Nom:'',Prénom:'','Heure de scan':''}]), 'Présents');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(absents.length ? absents : [{ID:'',Nom:'',Prénom:''}]), 'Absents');
-  XLSX.writeFile(wb, fileBaseName(event) + '.xlsx');
+
+  if(exportMode === 'combined'){
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presents.length?presents:[{ID:'',Nom:'',Prénom:'','Heure de scan':''}]), 'Présents');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(absents.length?absents:[{ID:'',Nom:'',Prénom:''}]), 'Absents');
+    XLSX.writeFile(wb, fileBaseName(event) + '.xlsx');
+  }else{
+    const wbP = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wbP, XLSX.utils.json_to_sheet(presents.length?presents:[{ID:'',Nom:'',Prénom:'','Heure de scan':''}]), 'Présents');
+    XLSX.writeFile(wbP, fileBaseName(event,'Presents') + '.xlsx');
+    setTimeout(() => {
+      const wbA = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wbA, XLSX.utils.json_to_sheet(absents.length?absents:[{ID:'',Nom:'',Prénom:''}]), 'Absents');
+      XLSX.writeFile(wbA, fileBaseName(event,'Absents') + '.xlsx');
+    }, 400);
+  }
   toast('Export Excel téléchargé.', 'success');
 }
 
+/* ---------- PDF ---------- */
 function exportPDF(){
   const event = getSelectedReportEvent(); if(!event) return;
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF();
   const presents = event.participants.filter(p => p.status === 'Présent');
   const absents = event.participants.filter(p => p.status === 'Absent');
 
-  doc.setFontSize(15); doc.text(event.nom, 14, 16);
-  doc.setFontSize(9); doc.setTextColor(120); doc.text(`Date : ${event.date}   •   Base : ${event.dbName}`, 14, 22);
+  function header(doc){
+    doc.setFontSize(15); doc.setTextColor(20); doc.text(event.nom, 14, 16);
+    doc.setFontSize(9); doc.setTextColor(120); doc.text(`Date : ${event.date}   •   Base : ${event.dbName}`, 14, 22);
+  }
 
-  doc.setFontSize(11); doc.setTextColor(34,150,90); doc.text(`Présents (${presents.length})`, 14, 32);
-  doc.autoTable({
-    startY: 36,
-    head: [['ID','Nom','Prénom','Heure']],
-    body: presents.map(p => [p.id, p.nom, p.prenom, p.scanTime || '']),
-    theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [34,197,94] }
-  });
-
-  let y = doc.lastAutoTable.finalY + 10;
-  doc.setFontSize(11); doc.setTextColor(210,60,80); doc.text(`Absents (${absents.length})`, 14, y);
-  doc.autoTable({
-    startY: y + 4,
-    head: [['ID','Nom','Prénom']],
-    body: absents.map(p => [p.id, p.nom, p.prenom]),
-    theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [240,87,107] }
-  });
-
-  doc.save(fileBaseName(event) + '.pdf');
+  if(exportMode === 'combined'){
+    const doc = new jsPDF();
+    header(doc);
+    doc.setFontSize(11); doc.setTextColor(34,150,90); doc.text(`Présents (${presents.length})`, 14, 32);
+    doc.autoTable({ startY: 36, head:[['ID','Nom','Prénom','Heure']], body: presents.map(p=>[p.id,p.nom,p.prenom,p.scanTime||'']), theme:'grid', styles:{fontSize:8}, headStyles:{fillColor:[34,197,94]} });
+    let y = doc.lastAutoTable.finalY + 10;
+    doc.setFontSize(11); doc.setTextColor(210,60,80); doc.text(`Absents (${absents.length})`, 14, y);
+    doc.autoTable({ startY: y+4, head:[['ID','Nom','Prénom']], body: absents.map(p=>[p.id,p.nom,p.prenom]), theme:'grid', styles:{fontSize:8}, headStyles:{fillColor:[240,87,107]} });
+    doc.save(fileBaseName(event) + '.pdf');
+  }else{
+    const docP = new jsPDF();
+    header(docP);
+    docP.setFontSize(11); docP.setTextColor(34,150,90); docP.text(`Présents (${presents.length})`, 14, 32);
+    docP.autoTable({ startY: 36, head:[['ID','Nom','Prénom','Heure']], body: presents.map(p=>[p.id,p.nom,p.prenom,p.scanTime||'']), theme:'grid', styles:{fontSize:8}, headStyles:{fillColor:[34,197,94]} });
+    docP.save(fileBaseName(event,'Presents') + '.pdf');
+    setTimeout(() => {
+      const docA = new jsPDF();
+      header(docA);
+      docA.setFontSize(11); docA.setTextColor(210,60,80); docA.text(`Absents (${absents.length})`, 14, 32);
+      docA.autoTable({ startY: 36, head:[['ID','Nom','Prénom']], body: absents.map(p=>[p.id,p.nom,p.prenom]), theme:'grid', styles:{fontSize:8}, headStyles:{fillColor:[240,87,107]} });
+      docA.save(fileBaseName(event,'Absents') + '.pdf');
+    }, 400);
+  }
   toast('Export PDF téléchargé.', 'success');
 }
 
+/* ---------- Word (HTML formaté, compatible .doc) ---------- */
+function wordDoc(title, tableHtml){
+  return `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+  <head><meta charset="utf-8"><title>${esc(title)}</title></head>
+  <body style="font-family:Calibri, Arial, sans-serif;">${tableHtml}</body></html>`;
+}
 function exportWord(){
   const event = getSelectedReportEvent(); if(!event) return;
   const presents = event.participants.filter(p => p.status === 'Présent');
   const absents = event.participants.filter(p => p.status === 'Absent');
-  const rowsP = presents.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td><td>${esc(p.scanTime || '')}</td></tr>`).join('');
+  const rowsP = presents.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td><td>${esc(p.scanTime||'')}</td></tr>`).join('');
   const rowsA = absents.map(p => `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.prenom)}</td></tr>`).join('');
-  const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-  <head><meta charset="utf-8"><title>${esc(event.nom)}</title></head>
-  <body style="font-family:Calibri, Arial, sans-serif;">
-    <h2>${esc(event.nom)}</h2>
-    <p>Date : ${esc(event.date)} — Base : ${esc(event.dbName)}</p>
+  const presentsTable = `<h2>${esc(event.nom)}</h2><p>Date : ${esc(event.date)} — Base : ${esc(event.dbName)}</p>
     <h3 style="color:#22C55E;">Présents (${presents.length})</h3>
     <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;">
-      <tr style="background:#22C55E;color:#ffffff;"><th>ID</th><th>Nom</th><th>Prénom</th><th>Heure</th></tr>
-      ${rowsP || '<tr><td colspan="4">Aucun présent</td></tr>'}
-    </table>
-    <br>
-    <h3 style="color:#F0576B;">Absents (${absents.length})</h3>
+    <tr style="background:#22C55E;color:#fff;"><th>ID</th><th>Nom</th><th>Prénom</th><th>Heure</th></tr>${rowsP || '<tr><td colspan="4">Aucun présent</td></tr>'}</table>`;
+  const absentsTable = `<h3 style="color:#F0576B;">Absents (${absents.length})</h3>
     <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;">
-      <tr style="background:#F0576B;color:#ffffff;"><th>ID</th><th>Nom</th><th>Prénom</th></tr>
-      ${rowsA || '<tr><td colspan="3">Aucun absent</td></tr>'}
-    </table>
-  </body></html>`;
-  downloadBlob(new Blob(['\ufeff' + html], { type: 'application/msword' }), fileBaseName(event) + '.doc');
+    <tr style="background:#F0576B;color:#fff;"><th>ID</th><th>Nom</th><th>Prénom</th></tr>${rowsA || '<tr><td colspan="3">Aucun absent</td></tr>'}</table>`;
+
+  if(exportMode === 'combined'){
+    downloadBlob(new Blob(['\ufeff' + wordDoc(event.nom, presentsTable + '<br>' + absentsTable)], { type:'application/msword' }), fileBaseName(event) + '.doc');
+  }else{
+    downloadBlob(new Blob(['\ufeff' + wordDoc(event.nom + ' - Présents', presentsTable)], { type:'application/msword' }), fileBaseName(event,'Presents') + '.doc');
+    setTimeout(() => {
+      downloadBlob(new Blob(['\ufeff' + wordDoc(event.nom + ' - Absents', `<h2>${esc(event.nom)}</h2>` + absentsTable)], { type:'application/msword' }), fileBaseName(event,'Absents') + '.doc');
+    }, 400);
+  }
   toast('Export Word téléchargé.', 'success');
 }
 
+/* ---------- Partage natif (Web Share API) ---------- */
+async function shareReport(){
+  const event = getSelectedReportEvent(); if(!event) return;
+  const presents = event.participants.filter(p => p.status === 'Présent');
+  const absents = event.participants.filter(p => p.status === 'Absent');
+  const summary = `${event.nom} — ${event.date}\nPrésents : ${presents.length}/${event.participants.length}\nAbsents : ${absents.length}`;
+
+  const rows = [['ID','Nom','Prénom','Statut','Heure de scan']];
+  event.participants.forEach(p => rows.push([p.id, p.nom, p.prenom, p.status, p.scanTime || '']));
+  const csv = buildCsv(rows);
+  const file = new File(['\ufeff' + csv], fileBaseName(event) + '.csv', { type: 'text/csv' });
+
+  try{
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ title: event.nom, text: summary, files: [file] });
+      toast('Rapport partagé.', 'success');
+    }else if(navigator.share){
+      await navigator.share({ title: event.nom, text: summary });
+      toast('Résumé partagé.', 'success');
+    }else{
+      toast("Le partage n'est pas pris en charge sur cet appareil. Utilisez les boutons d'export.", 'warning');
+    }
+  }catch(err){
+    if(err.name !== 'AbortError') toast('Partage annulé ou impossible.', 'error');
+  }
+}
+
+/* ---------- Google Workspace ---------- */
 async function exportToGoogleWorkspace(){
   const event = getSelectedReportEvent(); if(!event) return;
   const url = getWebhookUrl();
-  if(!url){
-    toast('Configurez d\'abord l\'URL du webhook.', 'warning');
-    openWebhookSettings();
-    return;
-  }
+  if(!url){ toast('Configurez d\'abord l\'URL du webhook.', 'warning'); openWebhookSettings(); return; }
+
+  const operator = getOperator() || { nom:'', prenom:'' };
   const presents = event.participants.filter(p => p.status === 'Présent');
   const absents = event.participants.filter(p => p.status === 'Absent');
   const payload = {
+    operateur: { nom: operator.nom, prenom: operator.prenom },
     nom_evenement: event.nom,
+    dossier: event.folderName || null,
     date: event.date,
     base_utilisee: event.dbName,
-    total: event.participants.length,
-    nb_presents: presents.length,
-    nb_absents: absents.length,
+    stats: { total: event.participants.length, presents: presents.length, absents: absents.length },
     liste_presents: presents.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom, heure: p.scanTime })),
     liste_absents: absents.map(p => ({ id: p.id, nom: p.nom, prenom: p.prenom }))
   };
 
   const btn = document.getElementById('gw-export-btn');
   const originalText = btn.textContent;
-  btn.textContent = 'Envoi en cours…';
-  btn.disabled = true;
+  btn.textContent = 'Envoi en cours…'; btn.disabled = true;
 
   try{
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if(res.ok || res.type === 'opaque'){
-      toast('Rapport envoyé vers Google Workspace ✓', 'success');
-    }else{
-      toast(`Le script a répondu avec une erreur (${res.status}).`, 'error');
-    }
+    const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    if(res.ok || res.type === 'opaque') toast('Rapport envoyé vers Google Workspace ✓', 'success');
+    else toast(`Le script a répondu avec une erreur (${res.status}).`, 'error');
   }catch(err){
-    // Repli en mode no-cors : la requête part mais la réponse n'est pas lisible
     try{
-      await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      await fetch(url, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload) });
       toast('Envoyé (réponse non vérifiable selon la config CORS du script).', 'warning');
     }catch(err2){
       toast('Échec de l\'envoi. Vérifiez l\'URL du webhook et votre connexion.', 'error');
     }
   }finally{
-    btn.textContent = originalText;
-    btn.disabled = false;
+    btn.textContent = originalText; btn.disabled = false;
   }
 }
 
-function openWebhookSettings(){
-  document.getElementById('webhook-url-input').value = getWebhookUrl();
-  document.getElementById('modal-webhook').classList.add('show');
-}
+function openWebhookSettings(){ document.getElementById('webhook-url-input').value = getWebhookUrl(); document.getElementById('modal-webhook').classList.add('show'); }
 function closeWebhookSettings(){ document.getElementById('modal-webhook').classList.remove('show'); }
-function saveWebhookSettings(){
-  const url = document.getElementById('webhook-url-input').value.trim();
-  setWebhookUrl(url);
-  closeWebhookSettings();
-  toast('Webhook enregistré.', 'success');
-}
-function resetWebhookSettings(){
-  setWebhookUrl('');
-  document.getElementById('webhook-url-input').value = '';
-  toast('Webhook réinitialisé.', 'info');
-}
+function saveWebhookSettings(){ const url = document.getElementById('webhook-url-input').value.trim(); setWebhookUrl(url); closeWebhookSettings(); toast('Webhook enregistré.', 'success'); }
+function resetWebhookSettings(){ setWebhookUrl(''); document.getElementById('webhook-url-input').value = ''; toast('Webhook réinitialisé.', 'info'); }
 
 /* =========================================================
    INITIALISATION / PWA
    ========================================================= */
 (function setupManifest(){
-  const manifest = {
-    name: 'Présence QR — Gestion de présences',
-    short_name: 'Présence QR',
-    start_url: '.',
-    display: 'standalone',
-    background_color: '#0B0C10',
-    theme_color: '#0B0C10',
-    icons: []
-  };
-  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  const manifest = { name:'Présence QR — Gestion de présences', short_name:'Présence QR', start_url:'.', display:'standalone', background_color:'#0B0C10', theme_color:'#0B0C10', icons:[] };
+  const blob = new Blob([JSON.stringify(manifest)], { type:'application/json' });
   document.getElementById('manifest-link').setAttribute('href', URL.createObjectURL(blob));
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
-  renderBases();
-  renderEvents();
-  const activeId = getActiveEventId();
-  const hasActive = loadEvents().some(e => e.id === activeId);
-  if(loadDatabases().length === 0){
-    switchTab('bases');
-  }else if(hasActive){
-    switchTab('scanner');
-  }else{
-    switchTab('events');
-  }
+  document.getElementById('db-name-input')?.addEventListener('input', validateDbForm);
+  const op = getOperator();
+  if(op){ enterApp(); }
+  else{ document.getElementById('view-login').classList.add('show'); }
 });
 
-// Fermer les modales en cliquant sur l'arrière-plan
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
   overlay.addEventListener('click', (e) => { if(e.target === overlay) overlay.classList.remove('show'); });
 });
